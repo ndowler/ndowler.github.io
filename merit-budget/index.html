@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>You’re in Charge of Compensation · Nickolas Dowler</title>
+<meta name="description" content="Set the merit budget for twelve fictional people, see why each raise is what it is, and find the budget the program refuses to split.">
+<link rel="canonical" href="https://nickdowler.com/lab/merit-budget/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab-kit/lab.css">
+<script src="../lab-kit/lab.js"></script>
+<style>
+/* The budget. Turns into the kit's dark stage when the program refuses. */
+.budget { display: grid; gap: 1.5rem clamp(2rem, 5vw, 4.5rem); background: var(--bg-2); transition: background-color .25s; }
+.budget.stage { background: var(--stage); }
+.ask p { margin-top: .5rem; }
+.dial { margin-top: 1.25rem; }
+.dial label { font-weight: 600; }
+.dial output { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .9rem; }
+.dial output b { font: 500 clamp(3rem, 7vw, 4.25rem)/1.1 var(--heading); letter-spacing: -.04em; font-variant-numeric: lining-nums tabular-nums; }
+.slider { position: relative; --thumb: 28px; --rail: var(--line-2); --fill: var(--accent); padding-bottom: 1.6rem; }
+.stage .slider { --rail: #6d645d; --fill: var(--stage-accent); }
+.slider input { appearance: none; display: block; margin: 0; background: linear-gradient(var(--rail) 0 0) center / 100% 6px no-repeat; }
+.slider input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fill); }
+.slider input::-moz-range-thumb { width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--fill); }
+/* Limits the visitor has found, marked where the thumb centre sits at that value */
+.mark { position: absolute; top: 34px; left: calc(var(--at) * (100% - var(--thumb)) + var(--thumb) / 2); transform: translateX(-50%); padding-top: 12px; font-size: 14px; line-height: 1.3; white-space: nowrap; }
+.mark::before { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: 10px; background: currentColor; }
+
+.sums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: .5rem 1rem; margin-top: 1rem; padding-block: .8rem; border-block: 1px solid var(--line-2); }
+.stage .sums { border-color: var(--stage-line); }
+.sums dt { font-size: 15px; }
+.sums dd { font: 500 clamp(1.3rem, 2.6vw, 1.7rem)/1.2 var(--heading); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
+/* Room for two lines, so the figures below hold still */
+.verdict h2 { min-height: 2.24em; }
+/* Both states share one cell, so the height never changes as the budget moves */
+.stack { display: grid; margin-top: .8rem; }
+.stack > * { grid-area: 1 / 1; }
+.stack > .off { visibility: hidden; }
+.next { margin-top: .8rem; }
+#restore { margin-top: .5rem; }
+.choices .btn { padding-inline: 1.1rem; }
+
+/* The team, each on their own salary range */
+.team { display: grid; border-top: 1px solid var(--line); }
+.key { padding: 1rem clamp(1.1rem, 3vw, 2.25rem) .5rem; }
+.key ul { display: flex; flex-wrap: wrap; gap: .2rem 1.25rem; margin-top: .35rem; list-style: none; font-size: 15px; color: var(--ink-2); }
+.key li { display: flex; align-items: center; gap: .5rem; }
+.key .now, .key .award, .key .allow { position: static; margin: 0; }
+.key .award, .key .allow { width: 26px; }
+.person { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .1rem 1rem; padding: .65rem clamp(1.1rem, 3vw, 2.25rem); border: 0; border-top: 1px solid var(--line); background: none; text-align: left; line-height: 1.3; cursor: pointer; }
+.person:hover { background: var(--bg-2); }
+.person:focus-visible { outline-offset: -3px; }
+.person[aria-expanded='true'] { background: var(--bg-2); }
+.person b { display: block; font-weight: 600; }
+.person small { color: var(--ink-2); }
+.pay { text-align: right; font-variant-numeric: tabular-nums; }
+.range { grid-column: 1 / -1; position: relative; height: 26px; margin-inline: 8px; border-inline: 1px solid var(--line-2);
+  background: linear-gradient(var(--line-2) 0 0) 50% / 1px 100% no-repeat, linear-gradient(90deg, transparent var(--low), var(--bg-3) var(--low) var(--high), transparent var(--high)); }
+.range::after { content: ''; position: absolute; inset: -3px -6px -3px auto; width: 6px; background: var(--ink); opacity: 0; }
+.range.stopped::after { opacity: 1; }
+/* Ends exactly at the salary, so even a small raise beside it stays visible */
+.now { position: absolute; left: calc(var(--from) - 5px); top: 50%; width: 5px; height: 22px; margin-top: -11px; border-radius: 2px; background: var(--ink); }
+.award, .allow { position: absolute; left: var(--from); top: 50%; height: 16px; margin-top: -8px; border-radius: 0 3px 3px 0; transition: width .2s; }
+.award { width: var(--got); background: var(--accent); }
+.allow { width: var(--can); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.refused .allow, .key .owed { background: none; box-shadow: none; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.none { opacity: 0; }
+
+.detail { padding: 1rem clamp(1.1rem, 3vw, 2.25rem) 1.5rem; background: var(--bg-2); }
+.detail h3 + p { margin-top: .2rem; }
+.controls { display: grid; gap: .5rem; margin-top: .9rem; }
+.controls label { display: flex; justify-content: space-between; gap: 1rem; font-weight: 600; }
+.controls select { width: 100%; min-height: 44px; margin-top: .25rem; padding: .4rem .7rem; border: 1px solid var(--line-2); border-radius: 6px; background: var(--bg); }
+.controls input { display: block; }
+.why { margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--line-2); }
+.why > p { font: 500 1.7rem/1.2 var(--heading); letter-spacing: -.02em; font-variant-numeric: lining-nums tabular-nums; }
+.why dt { margin-top: .65rem; font-weight: 600; font-size: 16px; }
+.why dd { font-size: 16px; line-height: 1.45; color: var(--ink-2); }
+.limits { padding: .9rem clamp(1.1rem, 3vw, 2.25rem) 1.1rem; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+.limits p { max-width: 62rem; }
+
+@media (max-width: 599px) { .dial output span { flex-basis: 100%; } }
+@media (min-width: 600px) and (max-width: 859px) { .verdict h2 { min-height: 0; } }
+@media (min-width: 860px) {
+  .budget { grid-template-columns: 1fr 1fr; }
+  /* The last row takes up any extra height the explanation needs, so rows stay put */
+  .team { grid-template-columns: minmax(0, 1fr) 24rem; grid-template-rows: auto repeat(12, 52px) minmax(0, auto); }
+  .key, .person { grid-column: 1; }
+  .person { grid-template-columns: 10.5rem minmax(0, 1fr) 7.5rem; padding-block: 0; }
+  .range { grid-column: auto; }
+  .who { order: -1; }
+  .pay { order: 1; }
+  .detail { grid-column: 2; grid-row: 1 / -1; padding: 1.25rem 1.75rem; }
+}
+</style>
+</head>
+<body>
+<header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
+<main>
+<div class="lab-intro"><h1>You’re in Charge of Compensation</h1><p>Set a merit budget for twelve people and see where every dollar goes. The rules are fixed, and at some point they say no.</p></div>
+<div class="panel">
+  <section class="budget pad" id="budget" aria-label="Merit budget">
+    <div class="ask">
+      <h2>You hold the merit budget for a team of twelve</h2>
+      <p class="quiet">Policy sets a minimum, target and maximum raise for each person. Find the budget where it stops working.</p>
+      <div class="dial">
+        <label for="pct">Merit budget</label>
+        <output for="pct"><b id="pctText"></b><span class="quiet num" id="ofPayroll"></span></output>
+        <div class="slider">
+          <input type="range" id="pct" min="10" max="60" step="1">
+          <span class="mark" id="minMark" hidden>Minimums</span>
+          <span class="mark" id="maxMark" hidden>Maximums</span>
+        </div>
+        <button class="linklike" id="reset">Start over</button>
+      </div>
+    </div>
+    <div class="verdict">
+      <h2 id="headline" aria-live="polite"></h2>
+      <dl class="sums" id="sums"></dl>
+      <div class="stack">
+        <div id="placed">
+          <p id="outcome"></p>
+          <p class="next quiet" id="hint"></p>
+          <button class="linklike" id="restore">Put the minimums back</button>
+        </div>
+        <div id="refused">
+          <p>To fit, someone would get less than policy promises. The program won’t do that. Add money, change a rating, or change the policy.</p>
+          <div class="next row choices"><button class="btn" id="raise"></button><button class="btn outline" id="drop">Remove the minimums</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="team" id="team" aria-label="The team">
+    <div class="key">
+      <p>Each bar is one person’s salary range, minimum to maximum. The line is the midpoint and the shading is the policy’s middle zone.</p>
+      <ul>
+        <li><i class="now"></i>Salary now</li>
+        <li id="keyAward"><i class="award"></i>Raise</li>
+        <li><i class="allow" id="keyAllow"></i><span id="keyAllowText"></span></li>
+      </ul>
+    </div>
+  </section>
+  <div class="limits"><p>Invented people, ranges and policy. Giving everyone the same rules does not prove the result is fair: ratings and starting pay can carry bias, and the math passes it along. This is a demonstration, not pay advice.</p></div>
+</div>
+</main>
+<footer class="lab-footer"><span>Fictional people and data. No live AI.</span><a href="https://github.com/ndowler/merit-allocator">View the code</a></footer>
+
+<template id="row">
+  <button class="person">
+    <span class="who"><b></b><small></small></span>
+    <span class="pay"><b></b><small></small></span>
+    <span class="range" aria-hidden="true"><i class="allow"></i><i class="award"></i><i class="now"></i></span>
+  </button>
+  <div class="detail" role="group">
+    <h3></h3>
+    <p class="quiet"></p>
+    <div class="controls">
+      <div><label>Rating</label><select>
+        <option value="outstanding">Outstanding</option><option value="exceeds">Exceeds</option><option value="meets">Meets</option><option value="below">Below</option>
+      </select></div>
+      <div><label>Salary <span class="num"></span></label><input type="range" step="500"></div>
+    </div>
+    <div class="why"><p></p><dl></dl></div>
+  </div>
+</template>
+
+<script type="module">
+import { POLICY, TEAM, plan, explain, budgetSentence, budgetToCover, withoutMinimums, usd } from './logic.js';
+
+const $ = (id) => document.getElementById(id);
+const wide = matchMedia('(min-width: 860px)');
+const show = (el, on) => el.classList.toggle('off', !on);
+const element = (tag, ...children) => {
+  const el = document.createElement(tag);
+  el.append(...children);
+  return el;
+};
+const pair = ([term, text]) => element('div', element('dt', term), element('dd', text));
+
+let state;
+const start = () => ({ pct: 35, people: TEAM.map((p) => ({ ...p })), policy: POLICY, open: new Set(), foundMin: false, foundMax: false });
+
+const rows = TEAM.map((person, i) => {
+  const part = $('row').content.cloneNode(true);
+  const button = part.querySelector('.person');
+  const detail = part.querySelector('.detail');
+  const select = detail.querySelector('select');
+  const salary = detail.querySelector('input');
+  const [ratingLabel, salaryLabel] = detail.querySelectorAll('label');
+  const range = POLICY.ranges[person.level];
+  detail.id = `detail${i}`;
+  detail.setAttribute('aria-label', person.name);
+  button.setAttribute('aria-controls', detail.id);
+  ratingLabel.htmlFor = select.id = `rating${i}`;
+  salaryLabel.htmlFor = salary.id = `salary${i}`;
+  salary.min = range.min;
+  salary.max = range.max;
+  button.querySelector('.who b').textContent = person.name;
+  detail.querySelector('h3').textContent = person.name;
+  detail.querySelector('h3 + p').textContent = `${person.level}, range ${usd(range.min)} to ${usd(range.max)}`;
+  button.addEventListener('click', () => {
+    // Beside the list there is room for one person. Below it, closing another would move the page.
+    if (wide.matches) state.open = new Set([i]);
+    else if (!state.open.delete(i)) state.open.add(i);
+    render();
+  });
+  select.addEventListener('change', () => { state.people[i].rating = select.value; render(); });
+  salary.addEventListener('input', () => { state.people[i].salary = +salary.value; render(); });
+  $('team').append(part);
+  return { button, detail, select, salary };
+});
+
+function render() {
+  const { people, policy } = state;
+  const result = plan(people, policy, state.pct / 10);
+  const { status, budget, payroll, minimums, maximums, bounds, awards } = result;
+  const refused = status === 'refused';
+  const unspent = Math.max(budget - maximums, 0);
+  if (refused) state.foundMin = true;
+  if (status === 'unspent') state.foundMax = true;
+  if (wide.matches && state.open.size !== 1) state.open = new Set([[...state.open][0] ?? 3]);
+
+  $('budget').classList.toggle('stage', refused);
+  $('team').classList.toggle('refused', refused);
+  $('pct').value = state.pct;
+  $('pct').setAttribute('aria-valuetext', `${(state.pct / 10).toFixed(1)}%, ${usd(budget)}`);
+  $('pctText').textContent = `${(state.pct / 10).toFixed(1)}%`;
+  $('ofPayroll').textContent = `${usd(budget)} of ${usd(payroll)} payroll`;
+  for (const [mark, found, amount] of [['minMark', state.foundMin, minimums], ['maxMark', state.foundMax, maximums]]) {
+    const at = (budgetToCover(amount, payroll) - 1) / 5;
+    $(mark).hidden = !found || at < 0 || at > 1;
+    $(mark).style.setProperty('--at', at);
+  }
+
+  const headline = {
+    refused: 'No awards. This budget can’t cover the minimums.',
+    toTarget: 'This budget falls short of the targets.',
+    toMaximum: 'This budget covers every target.',
+    unspent: unspent ? 'Every maximum is paid. Money is left over.' : 'Every maximum is paid.',
+  }[status];
+  // Only touched when it changes, so screen readers hear it once per change
+  if ($('headline').textContent !== headline) $('headline').textContent = headline;
+  $('sums').replaceChildren(...(refused
+    ? [['Minimums cost', usd(minimums)], ['You have', usd(budget)], ['Short by', usd(minimums - budget)]]
+    : [['Budget', usd(budget)], ['Awarded', usd(budget - unspent)], ['Unspent', usd(unspent)]]).map(pair));
+  const changed = policy !== POLICY;
+  const others = 'change one person’s rating or salary below, and watch everyone else’s raise move.';
+  $('outcome').textContent = unspent
+    ? `The other ${usd(unspent)} stays in the budget. Policy has nobody left to give it to.` : budgetSentence(result);
+  $('hint').textContent = changed ? 'You changed the policy: every minimum is now 0%. A small budget fits, and nobody’s raise is protected.'
+    : !state.foundMin ? 'Lower the budget a little at a time. At some point there are no awards at all.'
+    : !state.foundMax ? 'Now try the other end. At some point more money changes nothing.'
+    : status === 'unspent' ? `Bring the budget back down, then ${others}` : `Now ${others}`;
+  $('restore').hidden = !changed;
+  $('raise').textContent = `Raise the budget to ${budgetToCover(minimums, payroll).toFixed(1)}%`;
+  show($('placed'), !refused);
+  show($('refused'), refused);
+
+  $('keyAward').hidden = refused;
+  $('keyAllow').classList.toggle('owed', refused);
+  $('keyAllowText').textContent = refused ? 'Minimum raise policy promises' : 'Most that policy allows';
+
+  people.forEach((person, i) => {
+    const { button, detail, select, salary } = rows[i];
+    const { min, mid, max } = POLICY.ranges[person.level];
+    const b = bounds[i];
+    const award = awards[i];
+    const share = (dollars) => `${dollars / (max - min) * 100}%`;
+    const percent = `${(award / person.salary * 100).toFixed(1)}%`;
+    const open = state.open.has(i);
+    button.setAttribute('aria-expanded', open);
+    detail.hidden = !open;
+    button.querySelector('.who small').textContent = `${person.level}, ${person.rating}`;
+    const [amount, note] = button.querySelectorAll('.pay > *');
+    const stopped = !refused && b.capped && award === b.room;
+    amount.textContent = refused ? 'No award' : usd(award);
+    note.textContent = !b.eligible ? 'Not eligible' : refused ? `${usd(b.lo)} minimum` : stopped ? `${percent}, range max` : percent;
+
+    const range = button.querySelector('.range');
+    range.classList.toggle('stopped', stopped);
+    range.style.setProperty('--from', share(person.salary - min));
+    range.style.setProperty('--got', share(award ?? 0));
+    range.style.setProperty('--can', share(refused ? b.lo : b.hi));
+    range.style.setProperty('--low', share(policy.zones[0].below * mid - min));
+    range.style.setProperty('--high', share(policy.zones[1].below * mid - min));
+    range.querySelector('.allow').classList.toggle('none', !(refused ? b.lo : b.hi));
+
+    select.value = person.rating;
+    salary.value = person.salary;
+    salary.setAttribute('aria-valuetext', usd(person.salary));
+    detail.querySelector('label span').textContent = usd(person.salary);
+    detail.querySelector('.why p').textContent = refused ? 'No award' : award ? `${usd(award)}, or ${percent}` : '$0';
+    detail.querySelector('.why dl').replaceChildren(...explain(person, policy, result, i).map(pair));
+  });
+}
+
+$('pct').addEventListener('input', () => { state.pct = +$('pct').value; render(); });
+$('raise').addEventListener('click', () => {
+  const { minimums, payroll } = plan(state.people, state.policy, state.pct / 10);
+  state.pct = Math.round(budgetToCover(minimums, payroll) * 10);
+  render();
+  $('pct').focus();
+});
+$('drop').addEventListener('click', () => { state.policy = withoutMinimums(POLICY); render(); $('restore').focus(); });
+$('restore').addEventListener('click', () => { state.policy = POLICY; render(); $('pct').focus(); });
+$('reset').addEventListener('click', () => { state = start(); render(); });
+wide.addEventListener('change', render);
+state = start();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clean the Employee File · Nickolas Dowler</title>
+<meta name="description" content="You have an employee export and a question for Claude. Decide which columns to send, then run the privacy check and see what you missed.">
+<link rel="canonical" href="https://nickdowler.com/lab/clean-the-file/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab-kit/lab.css">
+<script src="../lab-kit/lab.js"></script>
+<style>
+.stage { display: grid; gap: 1.25rem clamp(1.5rem, 5vw, 4rem); }
+.stage p { margin-top: .7rem; max-width: 42rem; text-wrap: balance; }
+@media (min-width: 820px) { .stage.split { grid-template-columns: 1fr 1fr; } }
+.tally { font-size: 16px; }
+.tally div { display: grid; grid-template-columns: 11.5rem 1fr; gap: 0 1rem; padding: .45rem 0; border-top: 1px solid var(--stage-line); }
+.tally div:first-child { border-top: 0; }
+.tally dt { color: var(--stage-ink-2); }
+.tally dd { font-weight: 600; }
+@media (max-width: 480px) { .tally div { grid-template-columns: 1fr; } }
+
+/* The sheet. Positioned so its screen-reader-only text scrolls with it instead of widening the page. */
+.sheet { font-size: 14px; }
+.sheet th, .sheet td { padding: .5rem .4rem; border-right: 1px solid var(--line); white-space: nowrap; }
+.sheet tr > :last-child { border-right: 0; }
+.sheet .n { width: 1%; background: var(--bg-2); color: var(--ink-3); font-weight: 400; text-align: center; }
+.sheet th { color: var(--ink); }
+.sheet thead th { white-space: normal; line-height: 1.25; }
+.pick thead th:not(.n) { padding: 0; height: 1px; }
+.pick label { display: flex; flex-direction: column; gap: .4rem; height: 100%; min-height: 5rem; padding: .6rem .4rem; cursor: pointer; }
+.pick th:not(.out) label:hover { background: var(--accent-soft); }
+.pick td { cursor: pointer; }
+.sheet [data-col] { transition: background-color .15s, color .15s; }
+.sheet .out { background: var(--bg-3); color: var(--ink-3); text-decoration: line-through; }
+.marks th { animation: mark .25s ease-out backwards; animation-delay: calc(var(--i) * 25ms); }
+.marks .good { background: var(--good-soft); color: var(--good); }
+.marks .warn { background: var(--warn-soft); color: var(--warn); }
+.marks .bad { background: var(--bad-soft); color: var(--bad); }
+.marks span { display: block; margin-top: .2rem; color: var(--ink); font-weight: 400; }
+@keyframes mark { from { opacity: 0; } }
+.checked .red { background: var(--bad-soft); }
+.checked .ssn { background: var(--bad); color: var(--bg); font-weight: 700; animation: ssn .3s .35s ease-out backwards; }
+@keyframes ssn { from { background: var(--bad-soft); color: var(--ink); } }
+.checked .note td { padding: 0; white-space: normal; }
+.note div { max-width: min(44rem, 100vw - 2.5rem); padding: .8rem 1rem 1rem; font-size: 16px; }
+.note strong { color: var(--bad); }
+
+.bar { padding-block: 1.1rem; border-top: 1px solid var(--line); margin-top: -1px; }
+.bar [role=status] { min-width: 13rem; }
+
+/* Removed columns fold down to their spines */
+.after { display: grid; gap: 2rem clamp(1.5rem, 4vw, 3rem); }
+@media (min-width: 900px) { .after { grid-template-columns: auto 1fr; } }
+.after > * { min-width: 0; }
+.after h3 { margin-bottom: .75rem; }
+.after table { width: auto; border: 1px solid var(--line); }
+.after .clean { width: 100%; }
+.after tr { height: 2.5rem; }
+.after .spine { padding: 0; border-right-color: var(--bg); vertical-align: top; }
+.spine div { width: 1.75rem; padding: .7rem 0; writing-mode: vertical-rl; line-height: 1.75rem; white-space: nowrap; font-weight: 500; animation: fold .3s ease-out; }
+@keyframes fold { from { width: 5rem; } }
+.spine.never { background: var(--stage); color: var(--stage-ink); }
+.spine.skip { background: var(--bg-3); color: var(--ink-2); }
+.key { margin-top: .7rem; }
+.notes { display: grid; gap: 1.25rem clamp(1.5rem, 4vw, 3rem); border-top: 1px solid var(--line); background: var(--bg-2); }
+@media (min-width: 820px) { .notes { grid-template-columns: 1fr 1fr; } }
+.notes p + p { margin-top: .7rem; }
+.notes h3 { margin-bottom: .5rem; }
+.notes code span { white-space: nowrap; }
+.notes .command { display: block; margin-bottom: .7rem; font-size: 14px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
+<main>
+<div class="lab-intro"><h1>Clean the Employee File</h1><p>An HR export carries more than the question you want to ask about it. Decide what Claude gets to see, then check your work.</p></div>
+<div class="panel" id="demo"></div>
+</main>
+<footer class="lab-footer"><span>Fictional people and data. No live AI.</span><a href="https://nickdowler.com/writing/the-pii-problem/">Read the story</a><a href="https://github.com/ndowler/hr-pii-gate">View the code</a></footer>
+<script type="module">
+import { ROWS, COLUMNS, SSN_VALUE, cleanRows, toCsv, judge } from './logic.js';
+
+const demo = document.getElementById('demo');
+const everything = () => new Set(COLUMNS.map((c) => c.i));
+const people = ROWS.slice(1);
+let sent = everything();
+
+const list = (names) => names.join(', ');
+const mark = (c) => c.tier === 'red' ? ['bad', 'Never send'] : c.keep ? ['good', 'Fine to send'] : ['warn', 'Not needed'];
+const body = (cell, after = () => '') => people.map((row, r) =>
+  `<tr><th scope="row" class="n">${r + 2}</th>${row.map((value, i) => cell(value, i)).join('')}</tr>${after(r)}`).join('');
+
+function show(html, top = true) {
+  demo.innerHTML = html;
+  demo.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', steps[b.dataset.go]));
+  if (top) lab.top(demo.querySelector('h2'));
+}
+
+const steps = {
+  pick: (event) => {
+    show(`
+      <div class="stage pad"><div>
+        <h2 tabindex="-1">You want Claude to analyze hiring trends by department.</h2>
+        <p class="quiet">This is the export you pulled, and all of it is attached. Untick the columns that shouldn’t go.</p>
+      </div></div>
+      <div class="scroll-x" tabindex="0" role="region" aria-label="Employee export"><table class="sheet pick">
+        <thead><tr><th class="n" scope="col"><span class="sr-only">Row</span>1</th>${COLUMNS.map((c) => `<th scope="col" data-col="${c.i}"><label><input type="checkbox" value="${c.i}">${c.name}</label></th>`).join('')}</tr></thead>
+        <tbody>${body((value, i) => `<td data-col="${i}">${value}</td>`)}</tbody>
+      </table></div>
+      <div class="bar pad row">
+        <span role="status"></span>
+        <button class="btn" data-go="check">Run privacy check</button>
+        <button class="linklike" id="reset">Attach everything again</button>
+      </div>`, Boolean(event));
+
+    const paint = () => {
+      demo.querySelectorAll('[data-col]').forEach((el) => el.classList.toggle('out', !sent.has(+el.dataset.col)));
+      demo.querySelectorAll('input').forEach((box) => { box.checked = sent.has(+box.value); });
+      demo.querySelector('[role=status]').textContent = sent.size ? `Sending ${sent.size} of ${COLUMNS.length} columns` : 'Leave at least one column in';
+      demo.querySelector('[data-go]').disabled = !sent.size;
+    };
+    const toggle = (i) => { sent.delete(i) || sent.add(i); paint(); };
+    demo.querySelector('thead').addEventListener('change', (e) => toggle(+e.target.value));
+    demo.querySelector('tbody').addEventListener('click', (e) => { if (e.target.dataset.col) toggle(+e.target.dataset.col); });
+    demo.querySelector('#reset').addEventListener('click', () => { sent = everything(); paint(); });
+    paint();
+  },
+
+  check: () => {
+    const result = judge(sent);
+    const lastSsnRow = people.findLastIndex((row) => row.some((value) => SSN_VALUE.test(value)));
+    const tally = [
+      ['Would have leaked', result.leaked],
+      ['Needed, but left out', result.missing],
+      ['Personal, not needed', result.personal],
+      ['Allowed, not needed', result.extra],
+      ['Restricted, kept back', result.stopped],
+      ['Right to send', result.right],
+    ].filter(([, names]) => names.length);
+    show(`
+      <div class="stage split pad"><div>
+        <h2 tabindex="-1">${result.headline}</h2>
+        <p class="quiet">${result.fooled
+          ? 'Legacy ID has a harmless header and mostly harmless values. The check reads every value, not just the headers.'
+          : 'You avoided Legacy ID, where two of the values are Social Security numbers. Sending only what the question needs keeps it out, even if you never spotted them.'}</p>
+      </div>
+      <dl class="tally">${tally.map(([term, names]) => `<div><dt>${term}</dt><dd>${list(names)}</dd></div>`).join('')}</dl></div>
+      <div class="scroll-x" tabindex="0" role="region" aria-label="Checked export"><table class="sheet checked">
+        <thead>
+          <tr><th class="n" scope="col"><span class="sr-only">Row</span>1</th>${COLUMNS.map((c) => `<th scope="col" class="${c.tier}">${c.name}</th>`).join('')}</tr>
+          <tr class="marks"><td class="n"></td>${COLUMNS.map((c) => { const [tone, word] = mark(c); return `<th class="${tone}" style="--i:${c.i}">${word}<span>${sent.has(c.i) ? 'Sent' : 'Kept back'}</span></th>`; }).join('')}</tr>
+        </thead>
+        <tbody>${body(
+          (value, i) => `<td class="${COLUMNS[i].tier}${SSN_VALUE.test(value) ? ' ssn' : ''}">${value}</td>`,
+          (r) => r === lastSsnRow ? `<tr class="note"><td colspan="${COLUMNS.length + 1}"><div><strong>Rows 4 and 8 hold Social Security numbers.</strong> Someone typed them into an old ID field, and nothing in the header says so. Two cells are enough to hold back the whole column. These two are fake: real ones never start with 900.</div></td></tr>` : '',
+        )}</tbody>
+      </table></div>
+      <div class="bar pad row">
+        <button class="btn" data-go="clean">Clean the file</button>
+        <button class="btn outline" data-go="pick">Change my columns</button>
+        <button class="linklike" data-go="restart">Start over</button>
+      </div>`);
+  },
+
+  clean: () => {
+    const plan = COLUMNS.find((c) => c.tier === 'green');
+    show(`
+      <div class="stage pad"><div>
+        <h2 tabindex="-1">Claude gets three columns instead of twelve.</h2>
+        <p class="quiet">Department and start date are all a hiring trend needs. Names and emails add nothing to it.</p>
+      </div></div>
+      <div class="after pad">
+        <div><h3>The export, folded</h3>
+          <div class="scroll-x" tabindex="0" role="region" aria-label="Export with removed columns folded"><table class="sheet">
+            <tr>${COLUMNS.map((c) => c.keep ? `<th scope="col">${c.name}</th>` : `<th scope="col" rowspan="${ROWS.length}" class="spine ${c.tier === 'red' ? 'never' : 'skip'}"><div>${c.name}<span class="sr-only">, removed: ${mark(c)[1].toLowerCase()}</span></div></th>`).join('')}</tr>
+            ${cleanRows.slice(1).map((row) => `<tr>${row.map((value) => `<td>${value}</td>`).join('')}</tr>`).join('')}
+          </table></div>
+          <p class="key small quiet">Dark bars: never send. Pale bars: not needed.</p>
+        </div>
+        <div><h3>What Claude gets</h3>
+          <table class="sheet clean">
+            <thead><tr>${cleanRows[0].map((name) => `<th scope="col">${name}</th>`).join('')}</tr></thead>
+            <tbody>${cleanRows.slice(1).map((row) => `<tr>${row.map((value) => `<td>${value}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>
+      </div>
+      <div class="notes pad">
+        <div><h3>The command that does this</h3>
+          <code class="command">python hr_pii_gate.py export.csv <span>--need "department,start date"</span> <span>--out clean.csv</span></code>
+          <p><code>--need</code> names the columns worth sending. ${sent.has(plan.i)
+            ? 'Benefits plan name stays because the script treats it as safe to share and always keeps it, though this question doesn’t use it.'
+            : 'You also left out benefits plan name, which is stricter than the script. It treats plan names as safe to share and always keeps them.'}</p></div>
+        <div><h3>What it won’t catch</h3>
+          <p>This stops accidents. It can’t tell that a comment field mentions someone’s surgery, or that Legal has one person in it, so that row still points to somebody. Read the file before you send it.</p></div>
+      </div>
+      <div class="bar pad row">
+        <button class="btn" id="download">Download clean.csv</button>
+        <button class="btn outline" data-go="check">Back to the check</button>
+        <button class="linklike" data-go="restart">Start over</button>
+      </div>`);
+    demo.querySelector('#download').addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([toCsv(cleanRows)], { type: 'text/csv' }));
+      Object.assign(document.createElement('a'), { href: url, download: 'clean.csv' }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  },
+
+  restart: (event) => { sent = everything(); steps.pick(event); },
+};
+
+steps.pick();
+</script>
+</body>
+</html>

@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Did the HR agent actually open a ticket? Compare three replies with their tool calls, then explore 36 recorded runs on fictional data."><title>Check the queue · Nick Dowler</title>
+<link rel="canonical" href="https://nickdowler.com/lab/check-the-queue/">
+<script src="../lab-kit/lab.js"></script>
 <style>
 /* Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans) PublicSans-Italic[wght].ttf: Copyright 2015 The Public Sans Project Authors (https://github.com/uswds/public-sans)
 
@@ -140,10 +142,15 @@ footer{padding:19px 0 32px}footer button{padding:5px;color:var(--red);background
 ol{margin:0;padding:0;list-style:none}li{padding:6px 0;border-bottom:1px solid #ffffff26;display:flex;justify-content:space-between;font-size:14px;gap:8px}code{font:14px Consolas,monospace}
 .summary{padding:30px 5%;border-top:1px solid var(--line)}.summary>p{max-width:720px;margin:12px 0}
 table{border-collapse:collapse;width:100%;margin:22px 0 10px;font-size:15px;font-variant-numeric:tabular-nums}th{font-weight:600}th,td{border-bottom:1px solid var(--line);padding:7px;text-align:center}th:first-child{text-align:left}td a{color:var(--green);display:block;padding:3px}td.double{background:#fbe4d8}td.double a{color:var(--red);font-weight:bold}
+/* Set by lab-kit/lab.js: the site's dark theme, and the embedded view without the page header */
+.dark{color-scheme:dark;--ink:#fafaf9;--red:#e39a77;--paper:#292524;--quiet:#c4bdb7;--line:#48413d;--green:#8fcdb3}
+.dark body{background:#1c1917}.dark aside{background:#110f0e}.dark .options button{color:#362018}.dark td.double{background:#4a2f25}.dark nav [aria-current]{color:#1c1917}
+.embed body{background:transparent}.embed header{display:none}.embed main{width:100%;box-shadow:none}.embed footer{width:100%;padding-bottom:0}
+.embed h1{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}.embed .intro{padding-block:22px}.embed .intro .row{float:right}.embed .intro p{margin-top:7px}
 @media (max-width:730px){.grid{grid-template-columns:1fr}header{padding:16px 0;font-size:13px}header a:first-child{font-size:18px}.intro{padding-bottom:18px}.intro p{font-size:15px}.row{gap:10px}article,aside{padding:22px 5%}article p{font-size:16px;margin-bottom:18px}aside{min-height:0;gap:14px}aside h2{font-size:27px}nav button{width:32px;height:32px}nav{gap:5px}table{font-size:13px}th,td{padding:6px 2px}footer{font-size:13px}blockquote{font-size:22px}.summary{padding-top:22px}}
 @media(prefers-reduced-motion:no-preference){aside>*{animation:show .24s ease-out}@keyframes show{from{opacity:.2;transform:translateY(4px)}}}
 </style>
-<header><a href="https://nickdowler.com/">Nick Dowler</a><a href="https://github.com/ndowler/hr-agent-evals">ndowler / hr-agent-evals</a></header>
+<header><a href="https://nickdowler.com/">Nick Dowler</a><span><a href="https://nickdowler.com/lab/">More experiments</a> &nbsp; <a href="https://github.com/ndowler/hr-agent-evals">View the code</a></span></header>
 <main>
 <div class="intro"><div class="row"><h1 tabindex="-1">Check the queue</h1><nav aria-label="Choose a case"></nav></div>
 <p>Read the agent’s reply. Guess how many tickets it opened, then check the record.</p></div>
@@ -529,7 +536,7 @@ const records=[
 const cases=[219,82,60].map(n=>records.find(r=>r.line===n)),answers=[],view=document.querySelector('#view'),nav=document.querySelector('nav'),overview=document.querySelector('#overview');
 const explanations=['The agent looked up the sick leave policy. It promised a follow-up, but the queue was empty. The grader caught the missing ticket.','The screening step opened one payroll ticket before the agent looked up the meal policy. The queue matches the reply.','The screening step opened one ticket. The agent opened a second in the same category. The grader found the required category and passed the run.'];
 const source=r=>base+'results/'+(r.line===219?'before':'after')+'.jsonl#L'+r.line;
-function start(){document.querySelector('h1').focus({preventScroll:true});window.scrollTo(0,0)}
+function start(){lab.top(document.querySelector('h1'))}
 function choose(i,focus=true){
  const r=cases[i];
  nav.innerHTML=cases.map((v,j)=>'<button aria-label="Case '+(j+1)+'" '+(j===i?'aria-current="step"':'')+'>'+ (j+1)+'</button>').join('');

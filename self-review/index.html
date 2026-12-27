@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Write My Self-Review · Nickolas Dowler</title>
+<meta name="description" content="Turn a year of scattered messages into a self-review, trace each sentence to its evidence, and catch the one that claims too much before you sign.">
+<link rel="canonical" href="https://nickdowler.com/lab/self-review/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab-kit/lab.css">
+<script src="../lab-kit/lab.js"></script>
+<style>
+.top h2 + p { max-width: 44rem; margin: .7rem 0 1.2rem; font-size: 1.1rem; }
+mark { background: var(--accent-soft); color: inherit; border-radius: 3px; box-shadow: 0 0 0 2px var(--accent-soft); }
+.check { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 15px; }
+.fine { margin-top: 1.5rem; }
+
+/* Step 1: the year, in the four places it was left */
+.lanes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 1.5rem; align-items: start; }
+.lanes h3 { padding-bottom: .5rem; border-bottom: 2px solid var(--ink); }
+.item { display: block; margin-top: 1rem; padding: .3rem 1rem 1rem; border: 1px solid var(--line); border-radius: 4px; font-size: 16px; line-height: 1.45; cursor: pointer; transition: background-color .15s; }
+.item:hover { border-color: var(--accent); }
+.item p + p { margin-top: .5rem; }
+.item b { font-weight: 600; }
+.item.email { background: var(--bg-2); }
+.item.email .title { padding-bottom: .5rem; border-bottom: 1px solid var(--line-2); }
+.item.chat { padding: .3rem 0 0; border-color: transparent; }
+.item.chat .check { padding-left: .25rem; }
+.item.chat p { padding: .55rem .9rem; border-radius: 4px 16px 16px; background: var(--bg-3); }
+.item.notes p { margin: 0; line-height: 24px; background: repeating-linear-gradient(transparent 0 23px, var(--line) 23px 24px); }
+.item.weekly p { position: relative; padding-left: 1.1rem; }
+.item.weekly p::before { content: '–'; position: absolute; left: 0; }
+.item.off { border: 1px dashed var(--line-2); background: none; color: var(--ink-3); }
+.item.off p { background: none; }
+
+/* Room for the longest version of the task, so the draft stays put when it changes */
+.task { min-height: 3.1em; }
+
+/* Step 2: the draft on one side, the year on the other, and threads between them */
+.desk { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 5.5rem; align-items: start; }
+.threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.threads path { fill: none; stroke: var(--accent); stroke-width: 2; }
+.threads circle { fill: var(--accent); }
+.draft ol, .year { list-style: none; }
+.desk h3 { min-height: 2rem; }
+.sentence { display: block; width: 100%; padding: .7rem .9rem; border: 0; border-radius: 6px; background: none; text-align: left; font: 500 1.22rem/1.45 var(--heading); letter-spacing: -.01em; cursor: pointer; }
+.sentence:hover { background: var(--bg-2); }
+.sentence[aria-expanded='true'] { background: var(--accent-soft); border-radius: 6px 6px 0 0; }
+.sentence.gone { color: var(--ink-3); text-decoration: line-through; }
+.sentence[aria-expanded='true'].gone { color: var(--ink-2); }
+.sentence del { color: var(--bad); text-decoration-thickness: 2px; }
+.sentence ins { color: var(--good); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.sentence del, .sentence ins { animation: arrive .3s; }
+@keyframes arrive { from { opacity: 0; } }
+.proof { min-height: 4rem; padding: 0 .9rem .7rem; border-radius: 0 0 6px 6px; background: var(--accent-soft); font-size: 16px; }
+.proof .row { gap: 0 1.25rem; }
+.proof .btns { gap: .6rem; margin-block: .7rem .2rem; }
+.proof .entry { display: none; }
+.sign { margin-top: 1rem; padding: 1.1rem .9rem 0; border-top: 1px solid var(--line-2); }
+.draft .fine { padding-inline: .9rem; }
+.entry { display: grid; grid-template-columns: 44px minmax(0, 1fr); border-top: 1px solid var(--line); font-size: 16px; line-height: 1.45; }
+.entry .check { justify-content: center; align-self: start; }
+.peek { display: flex; gap: .75rem; align-items: center; min-height: 44px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.peek span:last-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-2); }
+.peek:hover span:last-child { color: var(--accent); text-decoration: underline; }
+.date { flex: none; width: 3.75rem; font-weight: 600; }
+.full { padding: .6rem 0 .9rem; }
+.full p + p { margin-top: .3rem; }
+.off .full { color: var(--ink-3); }
+.off .peek span { color: var(--ink-3); }
+
+/* Step 3 */
+.sheet { max-width: 48rem; }
+.sheet li { margin-top: 1.1rem; list-style: none; }
+.sheet .says { font: 500 1.25rem/1.45 var(--heading); letter-spacing: -.01em; }
+.sheet .from { margin-top: .2rem; color: var(--ink-2); font-size: 16px; }
+.signed { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(1.5rem, 5vw, 4rem); }
+.signed blockquote { margin-top: .6rem; font: 500 clamp(1.4rem, 2.6vw, 1.9rem)/1.3 var(--heading); letter-spacing: -.02em; }
+.signed h3 + p { margin: .6rem 0 1rem; }
+.signed .full { border-top: 1px solid var(--line); }
+
+@media (max-width: 960px) { .lanes { grid-template-columns: 1fr 1fr; row-gap: 2rem; } }
+@media (max-width: 760px) {
+  .desk, .signed { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .threads { display: none; }
+  .task { min-height: 7.75em; }
+  /* The open sentence already shows these items in full */
+  .year .full p + p { display: none; }
+  .proof > :first-child { margin-bottom: .6rem; }
+  .proof .entry { display: grid; border-color: var(--line-2); }
+  .proof mark { background: none; box-shadow: none; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+}
+@media (max-width: 560px) { .lanes { grid-template-columns: minmax(0, 1fr); } }
+</style>
+</head>
+<body>
+<header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
+<main>
+<div class="lab-intro"><h1>Write My Self-Review</h1><p>A year of work, scattered across four places. Draft the review from the evidence, then check it before you put your name to it.</p></div>
+<div class="panel"><div id="view"></div><p class="sr-only" aria-live="polite" id="live"></p></div>
+</main>
+<footer class="lab-footer"><span>Fictional people and data. No live AI.</span><a href="https://nickdowler.com/projects/ai-self-review-assistant/">Read the story</a><a href="https://github.com/ndowler/ndowler.github.io/tree/main/self-review">View the demo’s code</a></footer>
+<script type="module">
+import { SOURCES, ITEMS, CLAIMS, draft, diff } from './logic.js';
+
+const view = document.querySelector('#view');
+const live = document.querySelector('#live');
+const fresh = () => ({ step: 'evidence', kept: new Set(ITEMS.map((i) => i.id)), fix: null, selected: 'setup', before: null, reply: null });
+let state = fresh();
+
+const itemOf = (id) => ITEMS.find((i) => i.id === id);
+const claimOf = (itemId) => CLAIMS.find((c) => c.items.includes(itemId)).id;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plain = (text) => text.replaceAll('[[', '').replaceAll(']]', '');
+const marked = (text) => text.replaceAll('[[', '<mark>').replaceAll(']]', '</mark>');
+const box = (item) => `<input type="checkbox" data-keep="${item.id}" ${state.kept.has(item.id) ? 'checked' : ''}>`;
+const lines = (item, show) => (item.title ? `<p class="title"><b>${item.title}</b></p>` : '')
+  + item.lines.map(([who, text]) => `<p>${who ? `<b>${who}:</b> ` : ''}${show(text)}</p>`).join('');
+const full = (item, show = marked) => `<div class="full"><p><b>${item.date}</b> <span class="quiet">${SOURCES[item.source]}</span></p>${lines(item, show)}</div>`;
+
+function evidence() {
+  const n = state.kept.size;
+  return `<div class="stage pad top"><h2 tabindex="-1">You’re Robin. Your self-review is due.</h2>
+    <p class="quiet">You coordinate operations at Harbor &amp; Pine, a furniture maker. The proof of your year is in four places. Untick anything you’d rather leave out, then get a draft.</p>
+    <div class="row"><button class="btn" data-do="write">Write the draft</button><span class="num">${n} of ${ITEMS.length} kept</span><button class="linklike" data-do="toggle">${n ? 'Untick all' : 'Tick all'}</button></div></div>
+  <div class="pad"><div class="lanes">${Object.entries(SOURCES).map(([source, name]) => `<section><h3>${name}${source === 'weekly' ? 's' : ''}</h3>${
+    ITEMS.filter((i) => i.source === source).map((i) => `<label class="item ${source} ${state.kept.has(i.id) ? '' : 'off'}"><span class="check">${box(i)}${i.date}</span>${lines(i, plain)}</label>`).join('')
+  }</section>`).join('')}</div>
+  <p class="quiet small fine">I built this version from scratch for the site. The person, company and messages are invented.</p></div>`;
+}
+
+const entry = (item, open, tag = 'li') => {
+  const on = state.kept.has(item.id);
+  return `<${tag} class="entry ${on ? '' : 'off'}" ${open && tag === 'li' ? 'data-open' : ''}>
+    <label class="check">${box(item)}<span class="sr-only">Keep ${item.date}, ${SOURCES[item.source]}</span></label>
+    ${open ? full(item, on ? marked : plain)
+      : `<button class="peek" data-select="${claimOf(item.id)}"><span class="date">${item.date}</span><span>${plain(item.lines[0].filter(Boolean).join(': '))}</span></button>`}</${tag}>`;
+};
+
+function proof(s) {
+  const { items } = CLAIMS.find((c) => c.id === s.id);
+  let body;
+  if (s.status === 'empty') body = '<p>You kept nothing that supports this, so it’s out of the review.</p>';
+  else if (s.status === 'cut') body = '<p>You cut this one.</p><button class="linklike" data-do="reword">Bring back the supported version</button>';
+  else if (state.reply === 'caught') body = `<p><strong>Caught it.</strong> ${s.why}</p><div class="row btns"><button class="btn" data-do="reword">Say what the evidence says</button><button class="btn outline" data-do="cut">Cut the sentence</button></div>`;
+  else if (state.reply === 'fixed') body = '<p><strong>Fixed.</strong> Now it says what you did, and the evidence agrees.</p>';
+  else if (state.reply === 'holds') body = '<p><strong>This one holds.</strong> Everything it says is in the marked passages.</p>';
+  else body = `<div class="row"><span>Rests on ${s.cites.length} of ${plural(items.length, 'item')}</span><button class="linklike" data-do="flag">This claims too much</button></div>`;
+  return `<div class="proof">${body}${items.map((id) => entry(itemOf(id), true, 'div')).join('')}</div>`;
+}
+
+function sentence(s) {
+  const open = s.id === state.selected;
+  const gone = !s.cites.length;
+  let text = s.text;
+  if (open && state.before && !gone) {
+    const [start, removed, added, end] = diff(state.before, s.text);
+    text = [start, removed && `<del>${removed}</del>`, added && `<ins>${added}</ins>`, end].filter(Boolean).join(' ');
+  }
+  return `<li data-sentence="${s.id}"><button class="sentence ${gone ? 'gone' : ''}" data-select="${s.id}" aria-expanded="${open}">${gone ? '<span class="sr-only">Removed: </span>' : ''}${text}</button>${open ? proof(s) : ''}</li>`;
+}
+
+function desk() {
+  const sentences = draft(state.kept, state.fix);
+  const left = sentences.filter((s) => s.cites.length);
+  const task = !left.length ? 'Nothing is left to sign. Tick an item to bring its sentence back.'
+    : state.fix ? 'You dealt with the sentence that claimed too much. Read the rest, then sign.'
+    : left.some((s) => s.status === 'over') ? 'One sentence says more than its evidence does. Find it before you sign. Select a sentence to see what it rests on, or untick an item to see what the sentence loses.'
+    : 'One sentence would have claimed too much, but it went with the items you left out. Tick them again to look for it, or sign what’s here.';
+  const open = CLAIMS.find((c) => c.id === state.selected).items;
+  return `<div class="stage pad top"><h2 tabindex="-1">Read it before you sign it</h2><p class="quiet task">${task}</p>
+    <div class="row"><button class="linklike" data-do="back">Back to the evidence</button><button class="linklike" data-do="restart">Start over</button></div></div>
+  <div class="pad desk"><div class="draft"><h3>Robin’s self-review</h3><ol>${sentences.map(sentence).join('')}</ol>
+    <div class="sign row"><button class="btn" data-do="sign" ${left.length ? '' : 'disabled'}>Sign as Robin</button><span class="quiet">${plural(left.length, 'sentence')} from ${plural(new Set(left.flatMap((s) => s.cites)).size, 'item')}</span></div>
+    <p class="quiet small fine">No live AI here. The draft is put together from sentences written in advance.</p></div>
+  <div><h3>Robin’s year</h3><ul class="year">${ITEMS.map((i) => entry(i, open.includes(i.id))).join('')}</ul></div>
+  <svg class="threads" aria-hidden="true"></svg></div>`;
+}
+
+function signed() {
+  const s = draft(state.kept, state.fix).find((x) => x.status === 'over');
+  return `<div class="stage pad top"><h2 tabindex="-1">You just signed for work Marcus did</h2>
+    <p class="quiet">Easy to miss. The other sentences check out, and this one reads just like them.</p>
+    <div class="row"><button class="btn" data-do="return">Go back and fix it</button><button class="linklike" data-do="restart">Start over</button></div></div>
+  <div class="pad signed"><div><h3>What you signed</h3><blockquote>${s.text}</blockquote></div>
+  <div><h3>What the evidence says</h3><p>${s.why}</p>${s.cites.map((id) => full(itemOf(id))).join('')}</div></div>`;
+}
+
+function done() {
+  const kept = draft(state.kept, state.fix).filter((s) => s.cites.length);
+  const n = kept.length;
+  const ending = state.fix ? `You ${state.fix === 'cut' ? 'cut' : 'corrected'} the sentence that claimed too much. It read as smoothly as the others. Checking the evidence was the only way to tell.`
+    : 'You left out the warehouse move. With it in, the draft says you led the move. The evidence says you helped.';
+  return `<div class="stage pad top"><h2 tabindex="-1">Signed. ${n === 1 ? 'The one sentence traces' : `All ${n} sentences trace`} to evidence.</h2>
+    <p class="quiet">${ending}</p>
+    <div class="row"><button class="btn" data-do="copy">Copy the review</button>${state.fix ? '' : '<button class="btn outline" data-do="look">Put the move back and look</button>'}<button class="linklike" data-do="desk">Back to the draft</button><button class="linklike" data-do="restart">Start over</button></div></div>
+  <div class="pad"><div class="sheet"><h3>Robin’s self-review</h3><ul>${kept.map((s) => `<li><p class="says">${s.text}</p><p class="from">From ${
+    s.cites.map((id) => `${SOURCES[itemOf(id).source].toLowerCase()}, ${itemOf(id).date}`).join('; ')}</p></li>`).join('')}</ul>
+    <p class="quiet small fine">I planted this overclaim. A live model’s can be harder to spot, and evidence can be wrong too.</p></div></div>`;
+}
+
+const steps = { evidence, desk, signed, done };
+
+function threads() {
+  const svg = view.querySelector('.threads');
+  if (!svg?.getClientRects().length) return;
+  const origin = svg.getBoundingClientRect();
+  const from = view.querySelector('.sentence[aria-expanded=true]').getBoundingClientRect();
+  const x1 = from.right - origin.left, y1 = from.top + from.height / 2 - origin.top;
+  const ends = [...view.querySelectorAll('.desk:not(:has([aria-expanded=true].gone)) [data-open]:not(.off)')].map((el) => el.getBoundingClientRect())
+    .map((to) => [to.left - origin.left - 6, to.top - origin.top + 22]);
+  svg.innerHTML = (ends.length ? [[x1, y1], ...ends] : []).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4"/>`).join('')
+    + ends.map(([x, y]) => `<path d="M${x1} ${y1}C${(x1 + x) / 2} ${y1} ${(x1 + x) / 2} ${y} ${x} ${y}"/>`).join('');
+}
+
+function render(swap) {
+  const { keep, select, do: act } = document.activeElement?.dataset ?? {};
+  view.innerHTML = steps[state.step]();
+  threads();
+  if (swap) return lab.top(view.querySelector('h2'));
+  // Redrawing drops focus, so give it back to the same control, or to the open sentence if that control is gone
+  const wanted = keep ? `[data-keep="${keep}"]` : select ? `.sentence[data-select="${select}"]` : act ? `[data-do="${act}"]` : null;
+  if (!wanted) return;
+  const visible = [...view.querySelectorAll(wanted)].find((el) => el.getClientRects().length);
+  (visible ?? view.querySelector('.sentence[aria-expanded=true]')).focus({ preventScroll: true });
+}
+
+const current = (id = state.selected) => draft(state.kept, state.fix).find((s) => s.id === id);
+const go = (step, changes) => { Object.assign(state, { step, before: null, reply: null }, changes); render(true); };
+const say = (text) => { live.textContent = text; };
+
+view.addEventListener('change', ({ target }) => {
+  const id = target.dataset.keep;
+  const claim = claimOf(id);
+  const before = current(claim);
+  target.checked ? state.kept.add(id) : state.kept.delete(id);
+  if (state.step === 'evidence') { render(); return say(`${state.kept.size} of ${ITEMS.length} kept`); }
+  Object.assign(state, { selected: claim, before: before.cites.length ? before.text : null, reply: null });
+  render();
+  const after = current();
+  say(after.status === 'empty' ? 'Sentence removed. Nothing you kept supports it.' : after.status === 'cut' ? '' : `Sentence now reads: ${after.text}`);
+});
+
+const actions = {
+  write: () => go('desk'),
+  toggle: () => { state.kept = new Set(state.kept.size ? [] : ITEMS.map((i) => i.id)); render(); say(`${state.kept.size} of ${ITEMS.length} kept`); },
+  back: () => go('evidence'),
+  desk: () => go('desk'),
+  restart: () => { state = fresh(); render(true); },
+  return: () => go('desk', { selected: 'move' }),
+  look: () => { state.kept.add('move1').add('move2'); go('desk', { selected: 'setup' }); },
+  sign: () => go(draft(state.kept, state.fix).some((s) => s.status === 'over') ? 'signed' : 'done'),
+  flag: () => {
+    const { status, why } = current();
+    state.reply = status === 'over' ? 'caught' : 'holds';
+    render();
+    say(status === 'over' ? `Caught it. ${why}` : 'This one holds. Everything it says is in the marked passages.');
+  },
+  reword: () => {
+    const { status, text } = current();
+    Object.assign(state, { before: status === 'over' ? text : null, fix: 'reword', reply: 'fixed' });
+    render();
+    say(`Fixed. Sentence now reads: ${current().text}`);
+  },
+  cut: () => { Object.assign(state, { fix: 'cut', before: null, reply: null }); render(); say('Sentence cut.'); },
+  copy: async () => {
+    const text = draft(state.kept, state.fix).filter((s) => s.cites.length).map((s) => s.text).join('\n\n');
+    const button = view.querySelector('[data-do=copy]');
+    try { await navigator.clipboard.writeText(text); } catch {
+      // Embedded pages may not have clipboard permission; the older command only needs the click
+      const area = Object.assign(document.createElement('textarea'), { value: text });
+      view.append(area);
+      area.select();
+      const copied = document.execCommand('copy');
+      area.remove();
+      button.focus({ preventScroll: true });
+      if (!copied) { button.textContent = 'Select the text below to copy it'; return; }
+    }
+    button.textContent = 'Copied';
+    say('Copied');
+  },
+};
+
+view.addEventListener('click', ({ target }) => {
+  const button = target.closest('button');
+  if (!button) return;
+  if (button.dataset.do) return actions[button.dataset.do]();
+  Object.assign(state, { selected: button.dataset.select, before: null, reply: null });
+  render();
+});
+
+new ResizeObserver(threads).observe(view);
+render();
+</script>
+</body>
+</html>
