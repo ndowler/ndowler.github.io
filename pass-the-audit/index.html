@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Can You Pass the Audit? · Nickolas Dowler</title>
+<meta name="description" content="A fictional company used AI before a reorganization. Read the four entries it kept, circle what is wrong, then compare your findings with the ledger’s own check.">
+<link rel="canonical" href="https://nickdowler.com/lab/pass-the-audit/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab-kit/lab.css">
+<script src="../lab-kit/lab.js"></script>
+<style>
+.brief { padding-bottom: 0; }
+.brief h2 { max-width: 34ch; }
+.brief .cols { display: grid; gap: .9rem 3rem; margin-top: 1rem; }
+.brief strong { display: block; font-weight: 600; color: var(--stage-ink); }
+
+/* Folder tabs, joined to the ledger page below */
+.tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 1.75rem -.6rem 0; }
+.tabs button { min-height: 62px; padding: .5rem .4rem .45rem .5rem; border: 0; border-radius: 9px 9px 0 0; background: #ffffff14; color: var(--stage-ink); font-weight: 600; line-height: 1.25; text-align: left; cursor: pointer; }
+.tabs button:hover { background: #ffffff26; }
+.tabs [aria-selected='true'], .tabs [aria-selected='true']:hover { background: var(--bg); color: var(--ink); box-shadow: inset 0 4px var(--accent); }
+.tabs button:focus-visible { outline-offset: -4px; }
+.tabs [aria-selected='true']:focus-visible { outline-color: var(--accent); }
+.dark .tabs button:not(:hover, [aria-selected='true']) { background: #ffffff0a; }
+.tabs b { display: block; font-weight: 600; }
+.tabs span { display: block; font-size: 14px; font-weight: 400; white-space: nowrap; opacity: .85; }
+.tabs .marked { font-weight: 600; opacity: 1; color: var(--stage-accent); }
+.tabs [aria-selected='true'] .marked { color: var(--bad); }
+
+/* All four pages share one cell, so switching never changes the height */
+.pages { display: grid; }
+.page { grid-area: 1 / 1; min-width: 0; padding-top: 1.4rem; }
+.page:not(.open) { visibility: hidden; }
+.page > p { padding: 0 1rem 1.1rem 60px; }
+.page ul { list-style: none; border-top: 1px solid var(--line); }
+.page li { border-bottom: 1px solid var(--line); }
+.fact { display: grid; grid-template-columns: 44px 1fr; align-items: start; row-gap: .4rem; width: 100%; min-height: 58px; padding: .7rem 1rem .7rem 0; border: 0; background: linear-gradient(var(--line-2), var(--line-2)) 44px 0 / 1px 100% no-repeat; text-align: left; cursor: pointer; }
+.fact:hover { background-color: var(--bg-2); }
+.fact:focus-visible { outline-offset: -3px; }
+.fact > * { grid-column: 2; padding-left: 16px; }
+.fact::before { content: ''; grid-area: 1 / 1; align-self: center; justify-self: center; width: 15px; height: 15px; border: 2px solid var(--ink-3); border-radius: 50%; }
+.fact:hover::before { border-color: var(--bad); }
+.fact[aria-pressed='true']::before { border-color: var(--bad); background: var(--bad); }
+.label { color: var(--ink-2); font-size: 16px; }
+.label code { margin-left: .35rem; color: var(--ink-3); font-size: 14px; }
+.value { position: relative; display: inline-block; font-weight: 500; }
+.value.mono { font-size: 15.5px; overflow-wrap: anywhere; }
+.value svg { position: absolute; inset: -9px -15px; width: calc(100% + 30px); height: calc(100% + 18px); fill: none; stroke: var(--bad); stroke-width: 2.5; stroke-linecap: round; opacity: 0; transform: scale(1.06); transition: opacity .18s, transform .18s; pointer-events: none; }
+[aria-pressed='true'] .value svg { opacity: 1; transform: none; }
+.value + small { display: block; margin-top: .4rem; color: var(--ink-3); }
+.hand-in { justify-content: space-between; background: var(--bg-2); border-top: 1px solid var(--line); padding-block: 1.1rem; }
+
+/* Results */
+.time { margin-top: 1.5rem; }
+.track { position: relative; padding-top: 34px; }
+.moment { position: absolute; inset: 0 auto 24px var(--x); border-left: 2px solid var(--stage-ink-2); }
+.moment span { position: absolute; top: -3px; right: 9px; font-weight: 600; white-space: nowrap; }
+.lane { position: relative; height: 76px; border-top: 1px solid var(--stage-line); }
+.lane > * { position: absolute; }
+.lane i { top: 37px; height: 0; border-top: 2px solid var(--stage-ink-2); left: var(--x); width: var(--w); transform-origin: left; }
+.lane i.late { top: 35px; border-top: 6px solid var(--stage-accent); animation: draw .3s .35s ease-out both; }
+@keyframes draw { from { transform: scaleX(0); } }
+.lane b { top: 31px; left: var(--x); width: 14px; height: 14px; margin-left: -7px; border: 2px solid var(--stage-ink-2); border-radius: 50%; background: var(--stage); }
+.lane b.in { background: var(--stage-ink-2); }
+.lane b.hot { border-color: var(--stage-accent); background: var(--stage-accent); }
+.lane span { font-size: 15px; line-height: 1.3; white-space: nowrap; }
+.lane .did { top: 7px; }
+/* Solid behind the words, so the decision line doesn't strike them out */
+.lane .logged { bottom: 6px; background: var(--stage); color: var(--stage-ink-2); }
+.lane .loud { color: var(--stage-accent); font-weight: 600; }
+.key { display: flex; flex-wrap: wrap; gap: .2rem 1.5rem; margin-top: .7rem; font-size: 15px; color: var(--stage-ink-2); }
+.key span::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: .5rem; border: 2px solid; border-radius: 50%; vertical-align: -1px; }
+.key .in::before { background: currentColor; }
+.findings { display: grid; gap: 1.75rem 3rem; }
+.findings h3 { margin: .5rem 0 .4rem; }
+.findings code { display: block; margin-top: .6rem; color: var(--ink-3); }
+.passes { margin-top: 2rem; padding-top: 1.75rem; border-top: 1px solid var(--line); }
+.passes dl { margin-top: .5rem; }
+.passes dl > div { display: grid; gap: .1rem 2rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+.passes dl > div:first-child { border-top: 0; }
+.passes dt { font-weight: 600; }
+.passes dd { max-width: 44rem; }
+summary { min-height: 44px; padding: .6rem 0; color: var(--accent); font-weight: 600; cursor: pointer; }
+.repair { background: var(--bg-2); border-top: 1px solid var(--line); }
+.repair > p { max-width: 44rem; margin-top: .6rem; }
+.repair .cols { display: grid; gap: 1.25rem 3rem; margin-top: 1.25rem; }
+.choices { display: grid; gap: .6rem; align-content: start; }
+.choices button { min-height: 52px; padding: .6rem 1rem; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); font-weight: 600; text-align: left; cursor: pointer; }
+.choices button:hover { border-color: var(--accent); }
+.choices [aria-pressed='true'] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.check { min-height: 24rem; }
+.check ul { list-style: none; margin: .5rem 0 .8rem; border-top: 1px solid var(--line-2); }
+.check li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line-2); }
+.check li.closed code { text-decoration: line-through; color: var(--ink-3); }
+.check li span { white-space: nowrap; font-size: 15px; font-weight: 600; }
+.end { border-top: 1px solid var(--line); }
+.end p { max-width: 46rem; margin-bottom: 1.2rem; }
+
+@media (min-width: 1100px) { .repair .check { min-height: 15.5rem; } }
+@media (min-width: 720px) {
+  .brief .cols, .findings { grid-template-columns: 1fr 1fr; }
+  .check { min-height: 20rem; }
+  .repair .cols { grid-template-columns: 5fr 7fr; }
+  .tabs { margin-inline: 0; }
+  .tabs button { padding-inline: 1.1rem; }
+  .tabs b { display: inline; }
+  .label code { display: block; margin: 0; }
+  .fact { grid-template-columns: 60px 15rem 1fr; background-position: 60px 0; }
+  .fact > .cell { grid-column: 3; }
+  .page > p { padding-left: 76px; }
+  .passes dl > div { grid-template-columns: 15rem 1fr; }
+  .hand-in { padding-inline: 76px 2.25rem; }
+}
+</style>
+</head>
+<body>
+<header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
+<main>
+<div class="lab-intro"><h1>Can You Pass the Audit?</h1><p>A company used AI before a reorganization and kept a record. Find what is wrong with it.</p></div>
+<div class="panel">
+
+<section id="case" aria-labelledby="case-title">
+  <div class="stage pad brief">
+    <h2 id="case-title" tabindex="-1">Quillfeather Freight asked an AI, then reorganized its dispatch team. You are the auditor.</h2>
+    <div class="cols quiet">
+      <p><strong>What you’re checking</strong>Did a person check the AI’s output in time for the decision? Did any required notice go out?</p>
+      <p><strong>How to do it</strong>These four entries are the whole record. Circle each fact you would write up. Some odd-looking facts are fine.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Ledger entries"></div>
+  </div>
+  <div class="pages"></div>
+  <div class="row pad hand-in">
+    <p class="small quiet"><span id="count" aria-live="polite">Nothing circled yet</span>. All times are UTC.</p>
+    <div class="row"><button class="btn outline" id="next">Next entry</button><button class="btn" id="submit">Submit findings</button></div>
+  </div>
+</section>
+
+<section id="results" aria-labelledby="verdict" hidden>
+  <div class="stage pad">
+    <h2 id="verdict" tabindex="-1"></h2>
+    <p class="quiet" id="verdict-more" style="max-width:46rem;margin-top:.7rem"></p>
+    <figure class="time">
+      <div class="track" id="track" role="img"></div>
+      <figcaption class="key"><span>When it happened</span><span class="in">When it was entered in the ledger</span></figcaption>
+    </figure>
+  </div>
+  <div class="pad">
+    <div class="findings" id="findings"></div>
+    <div class="passes" id="passes"></div>
+  </div>
+  <div class="pad repair">
+    <h2>Now try to fix the record</h2>
+    <p>Ledger entries are never edited. A correction is a new entry that replaces an old one, and the old one stays visible. It is December 14. Each choice starts from the record you just audited.</p>
+    <div class="cols">
+      <div class="choices" role="group" aria-label="Corrections">
+        <button data-fix="notice" aria-pressed="false">Send the notice and log it</button>
+        <button data-fix="review" aria-pressed="false">Enter the review again</button>
+        <button data-fix="action" aria-pressed="false">Move the decision date to December 12</button>
+      </div>
+      <div class="check">
+        <h3>The ledger’s check</h3>
+        <ul id="check"></ul>
+        <p id="fix-result" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+  <div class="pad end">
+    <p>The ledger records claims. It doesn’t know whether worker:2002 is a person, or whether anyone read the AI’s output. A record with no gaps is not a finding of compliance.</p>
+    <div class="row"><button class="btn outline" id="back">Back to the entries</button><button class="linklike" id="restart">Start over</button></div>
+  </div>
+</section>
+
+</div>
+</main>
+<footer class="lab-footer"><span>Fictional people and data. No live AI.</span><a href="https://nickdowler.com/writing/not-for-employment-decisions-is-not-a-control/">Read the story</a><a href="https://github.com/ndowler/agent-decision-ledger">View the code</a></footer>
+
+<script type="module">
+import { trace, score, RECORD, FIXES, PASSES } from './logic.js';
+
+const $ = (selector) => document.querySelector(selector);
+const format = (options) => { const f = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...options }); return (time) => f.format(new Date(time)); };
+const day = format({ month: 'short', day: 'numeric' });
+const full = format({ dateStyle: 'medium', timeStyle: 'short' });
+const entry = (n) => `Entry ${n}`;
+
+// [field, plain label, value to show, is an identifier, note]
+const id = true;
+const STAMP = 'Stamped by the ledger, not typed in.';
+const PAGES = {
+  query: { name: 'Query', about: 'Someone asked an AI planning tool about the dispatch team.', facts: (e) => [
+    ['system', 'Tool', e.system, id],
+    ['version', 'Version', 'Preview'],
+    ['audit_id', 'ID in the tool’s own log', e.audit_id, id],
+    ['asked_by', 'Asked by', e.asked_by, id],
+    ['asked_at', 'Asked', full(e.asked_at)],
+    ['output_ref', 'Where the output is kept', e.output_ref, id, 'A pointer. The AI’s text is not in the ledger.'],
+    ['output_sha256', 'Fingerprint of the output', 'Blank', false, 'Optional.'],
+    ['recorded_at', 'Entered in the ledger', full(e.recorded_at), false, STAMP],
+  ] },
+  review: { name: 'Review', about: 'A person’s account of checking the AI’s output.', facts: (e) => [
+    ['queries', 'Output reviewed', entry(e.queries[0])],
+    ['reviewer', 'Reviewed by', e.reviewer, id],
+    ['authority', 'Role', e.authority],
+    ['reviewed_at', 'Reviewed', full(e.reviewed_at)],
+    ['reliance', 'Reliance on the AI', 'Supporting', false, 'The choices are none, supporting or primary.'],
+    ['evidence', 'Evidence checked', e.evidence.join('\n'), id],
+    ['recorded_at', 'Entered in the ledger', full(e.recorded_at), false, STAMP],
+  ] },
+  action: { name: 'Action', about: 'The employment decision, matched to the HR system.', facts: (e) => [
+    ['hris_ref', 'ID in the HR system', e.hris_ref, id],
+    ['action_type', 'Type', 'Reorganization'],
+    ['decided_by', 'Decided by', e.decided_by, id],
+    ['decided_at', 'Decided', full(e.decided_at)],
+    ['queries', 'AI queries behind it', entry(e.queries[0])],
+    ['reviews', 'Reviews behind it', entry(e.reviews[0])],
+    ['recorded_at', 'Entered in the ledger', full(e.recorded_at), false, STAMP],
+  ] },
+  notice: { name: 'Notice', about: 'Whether anyone had to be told, and whether they were.', facts: (e) => [
+    ['action', 'About', entry(e.action)],
+    ['required', 'Notice required', 'Yes'],
+    ['basis', 'Reason on file', 'Counsel determination 12'],
+    ['sent_at', 'Sent', 'Blank'],
+    ['recorded_at', 'Entered in the ledger', full(e.recorded_at), false, STAMP],
+  ] },
+};
+const labelOf = Object.fromEntries(RECORD.flatMap((e) => PAGES[e.kind].facts(e).map(([field, label]) => [`${e.seq}.${field}`, `${PAGES[e.kind].name}: ${label}`])));
+
+const circled = new Set();
+let opened, open;
+
+// ---- The record
+$('.tabs').innerHTML = RECORD.map((e) => `<button role="tab" id="tab-${e.seq}" aria-controls="page-${e.seq}"><b>${e.seq}.</b> <b>${PAGES[e.kind].name}</b><span></span></button>`).join('');
+$('.pages').innerHTML = RECORD.map((e) => `<div class="page" role="tabpanel" id="page-${e.seq}" aria-labelledby="tab-${e.seq}"><p>${PAGES[e.kind].about}</p><ul>${
+  PAGES[e.kind].facts(e).map(([field, label, value, isId, note]) => `<li><button class="fact" data-fact="${e.seq}.${field}" aria-pressed="false"><span class="label">${label}<code>${field}</code></span><span class="cell"><span class="value${isId ? ' mono' : ''}">${value.replace('\n', '<br>')}<svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M22 5C48-1 97 3 97 20 97 34 72 38 47 38 20 38 3 32 3 20 3 9 28 3 60 4"/></svg></span>${note ? `<small>${note}</small>` : ''}</span></button></li>`).join('')
+}</ul></div>`).join('');
+const tabs = [...document.querySelectorAll('[role=tab]')];
+const facts = [...document.querySelectorAll('.fact')];
+
+function paint() {
+  tabs.forEach((tab, i) => {
+    const on = i === open;
+    const marks = [...circled].filter((f) => f.startsWith(`${i + 1}.`)).length;
+    tab.setAttribute('aria-selected', on);
+    tab.tabIndex = on ? 0 : -1;
+    tab.lastChild.textContent = marks ? `${marks} circled` : opened.has(i) ? 'Read' : 'Unread';
+    tab.lastChild.className = marks ? 'marked' : '';
+    $(`#page-${i + 1}`).classList.toggle('open', on);
+  });
+  facts.forEach((b) => b.setAttribute('aria-pressed', circled.has(b.dataset.fact)));
+  $('#next').disabled = open === tabs.length - 1;
+  const text = circled.size ? `${circled.size} fact${circled.size > 1 ? 's' : ''} circled` : 'Nothing circled yet';
+  if ($('#count').textContent !== text) $('#count').textContent = text;
+}
+function show(i) { open = i; opened.add(i); paint(); }
+
+$('.tabs').addEventListener('click', (e) => { const i = tabs.indexOf(e.target.closest('[role=tab]')); if (i >= 0) show(i); });
+$('.tabs').addEventListener('keydown', (e) => {
+  const to = { ArrowRight: (open + 1) % 4, ArrowLeft: (open + 3) % 4, Home: 0, End: 3 }[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  show(to);
+  tabs[to].focus();
+});
+$('.pages').addEventListener('click', (e) => {
+  const fact = e.target.closest('.fact')?.dataset.fact;
+  if (!fact) return;
+  if (!circled.delete(fact)) circled.add(fact);
+  paint();
+});
+$('#next').addEventListener('click', () => { show(open + 1); tabs[open].focus(); });
+
+// ---- The results
+const FINDINGS = {
+  'entered-late': { title: 'The review was written down after the decision', why: 'It is dated December 1, a week before the decision. The ledger received it on December 10, 24 minutes before the action itself was entered. It may well have happened on time. All that says so is a date somebody typed in nine days later.' },
+  'not-sent': { title: 'A required notice never went out', why: 'The entry says a notice was required and gives a reason. The sent date is blank.' },
+};
+const base = trace(RECORD);
+
+function drawTime() {
+  const start = Date.parse('2026-11-23T12:00Z'), end = Date.parse('2026-12-11T20:00Z');
+  const x = (time) => ((Date.parse(time) - start) / (end - start)) * 100;
+  const line = (from, to, name = '') => `<i class="${name}" style="--x:${from}%;--w:${to - from}%"></i>`;
+  const dot = (at, name = '') => `<b class="${name}" style="--x:${at}%"></b>`;
+  // Labels hang left of their point once past the middle, so they never leave the track.
+  const text = (at, name, words) => `<span class="${name}" style="${at > 60 ? `right:calc(${100 - at}% - 7px)` : `left:calc(${at}% - 7px)`}">${words}</span>`;
+  const [q, r, a, n] = RECORD;
+  const [asked, reviewed, decided] = [q.asked_at, r.reviewed_at, a.decided_at].map(x);
+  const [qIn, rIn, aIn, nIn] = RECORD.map((e) => x(e.recorded_at));
+  $('#track').innerHTML = `<div class="moment" style="--x:${decided}%"><span>Decision, ${day(a.decided_at)}</span></div>
+    <div class="lane">${dot(qIn, 'in')}${text(asked, 'did', `AI asked, ${day(q.asked_at)}`)}${text(qIn, 'logged', 'Entered a minute later')}</div>
+    <div class="lane">${line(reviewed, decided)}${line(decided, rIn, 'late')}${dot(reviewed)}${dot(rIn, 'in hot')}${text(reviewed, 'did', `Reviewed, ${day(r.reviewed_at)}`)}${text(rIn, 'logged loud', `Review entered ${day(r.recorded_at)}`)}</div>
+    <div class="lane">${line(decided, aIn)}${dot(decided)}${dot(aIn, 'in')}${text(aIn, 'logged', `Action entered ${day(a.recorded_at)}`)}</div>
+    <div class="lane">${dot(nIn, 'in')}${text(nIn, 'logged', `Notice entered ${day(n.recorded_at)}, never sent`)}</div>`;
+  $('#track').setAttribute('aria-label', `Timeline drawn to scale. The AI was asked and logged on ${day(q.asked_at)}. The review is dated ${day(r.reviewed_at)} but was entered on ${day(r.recorded_at)}, after the decision on ${day(a.decided_at)}. The action was entered on ${day(a.recorded_at)}. The notice was entered on ${day(n.recorded_at)} and never sent.`);
+}
+
+const passList = (items) => `<dl>${items.map(([names, text]) => `<div><dt>${names.map((f) => labelOf[f]).join('<br>')}</dt><dd>${text}</dd></div>`).join('')}</dl>`;
+
+function report() {
+  const { found, missed, extra } = score(circled, base.gaps);
+  const n = extra.length;
+  $('#verdict').textContent = !missed.length ? 'You found both problems.' : found.length ? 'You found one of the two problems.' : 'The record has two problems, and you missed both.';
+  $('#verdict-more').textContent = (n ? `You also circled ${n} fact${n > 1 ? 's' : ''} the ledger lets pass. ` : !missed.length ? 'You circled nothing else. ' : '')
+    + 'Most entries have two times: when the thing happened and when it was written down. Follow the review.';
+  $('#findings').innerHTML = base.gaps.map((g) => `<div><span class="tag ${found.includes(g) ? 'good' : 'bad'}">${found.includes(g) ? 'You found this' : 'You missed this'}</span><h3>${FINDINGS[g.rule].title}</h3><p>${FINDINGS[g.rule].why}</p><code>${g.text}</code></div>`).join('');
+
+  const mine = PASSES.map((p) => [p.facts.filter((f) => circled.has(f)), p.text]).filter(([f]) => f.length);
+  const plain = extra.filter((f) => !PASSES.some((p) => p.facts.includes(f)));
+  if (plain.length) mine.push([plain, 'The ledger records this and has no rule about it.']);
+  const others = PASSES.filter((p) => !p.near && !p.facts.some((f) => circled.has(f))).map((p) => [p.facts, p.text]);
+  $('#passes').innerHTML = (mine.length ? `<h3>Circled, but not gaps</h3>${passList(mine)}` : '')
+    + (others.length ? `<details><summary>${mine.length ? 'Other facts' : 'Facts'} that look odd and pass</summary>${passList(others)}</details>` : '');
+}
+
+const FIX_RESULT = {
+  none: 'Two gaps. Pick a correction and the check runs again.',
+  notice: 'That gap closes. The check asks whether the notice went out. It doesn’t ask whether it went out in time, so you still have to.',
+  review: 'Still late. The new entry gets its own stamp, December 14, which is further from the decision than the first one. Nothing entered now can show the review was on record in time.',
+  action: 'That gap closes, which should bother you. But the first date stays on the record beside the new one, and someone has to explain the change.',
+};
+function fix(name) {
+  document.querySelectorAll('[data-fix]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.fix === name));
+  const now = trace(name ? [...RECORD, FIXES[name]] : RECORD);
+  const old = now.superseded[0];
+  $('#check').innerHTML = base.gaps.map((g) => {
+    const still = now.gaps.find((h) => h.rule === g.rule);
+    return `<li class="${still ? '' : 'closed'}"><code>${(still ?? g).text}</code><span>${still ? 'Open' : 'Closed'}</span></li>`;
+  }).join('') + `<li><code>${old ? `entry ${old.seq} replaced by entry ${FIXES[name].seq}` : 'no entries replaced'}</code><span>${old ? 'Both kept' : ''}</span></li>`;
+  $('#fix-result').textContent = FIX_RESULT[name ?? 'none'];
+}
+$('.choices').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) fix(b.getAttribute('aria-pressed') === 'true' ? undefined : b.dataset.fix); });
+
+// ---- Moving between the two views
+function view(name, heading) {
+  $('#case').hidden = name !== 'case';
+  $('#results').hidden = name !== 'results';
+  lab.top($(heading));
+}
+function reset() { circled.clear(); opened = new Set(); fix(); show(0); }
+$('#submit').addEventListener('click', () => { report(); view('results', '#verdict'); });
+$('#back').addEventListener('click', () => view('case', '#case-title'));
+$('#restart').addEventListener('click', () => { reset(); view('case', '#case-title'); });
+drawTime();
+reset();
+</script>
+</body>
+</html>

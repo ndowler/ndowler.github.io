@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One Promotion, Four Perspectives · Nickolas Dowler</title>
+<meta name="description" content="Play all four people in a small promotion workflow. Submit a nomination, change the draft afterward, then see what HR is actually reviewing.">
+<link rel="canonical" href="https://nickdowler.com/lab/one-promotion/">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab-kit/lab.css">
+<script src="../lab-kit/lab.js"></script>
+<style>
+.table { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.5rem 3rem; align-items: center; }
+.table h2 + p { margin-top: .7rem; }
+.next { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--stage-line); min-height: 7.4rem; }
+.next p { font-weight: 600; }
+.next .btn { margin-top: .75rem; }
+
+/* Four seats around one sheet. The sheet lists what the current seat gets of it. */
+.seats { display: grid; grid-template: 'manager sheet hr' 1fr 'feedback sheet admin' 1fr / 1fr 1.25fr 1fr; gap: .75rem 1.1rem; }
+.seat { position: relative; display: flex; cursor: pointer; }
+.seat input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.seat-box { flex: 1; display: flex; flex-direction: column; min-height: 6.6rem; padding: .7rem .85rem; border: 1px solid var(--stage-line); border-radius: 10px; line-height: 1.3; font-size: 15px; color: var(--stage-ink-2); transition: background-color .2s, color .2s; }
+.seat-box b { display: block; font-size: 1rem; color: var(--stage-ink); }
+.seat-box .wait { margin-top: auto; padding-top: .35rem; font-weight: 600; color: var(--stage-accent); }
+.seat:hover .seat-box { border-color: var(--stage-accent); }
+.seat :checked + .seat-box { background: var(--stage-accent); border-color: var(--stage-accent); color: #2c1a12; }
+.seat :checked + .seat-box :is(b, .wait) { color: #2c1a12; }
+.seat :focus-visible + .seat-box { outline: 3px solid var(--stage-ink); outline-offset: 3px; }
+/* The arm that joins the occupied seat to the sheet */
+.seat::after { content: ''; position: absolute; top: calc(50% - 2px); width: 1.1rem; height: 4px; background: var(--stage-accent); opacity: 0; transition: opacity .2s; }
+.seat:has(:checked)::after { opacity: 1; }
+.seat[data-seat='manager']::after, .seat[data-seat='feedback']::after { left: 100%; }
+.seat[data-seat='hr']::after, .seat[data-seat='admin']::after { right: 100%; }
+.record { grid-area: sheet; display: flex; flex-direction: column; justify-content: center; padding: .8rem 1rem; background: var(--bg); color: var(--ink); border: 1px solid var(--line-2); border-radius: 3px; font-size: 15px; line-height: 1.3; }
+.record h3 { font-size: 1.05rem; }
+.record dl { margin-top: .5rem; }
+.record dl div { padding: .32rem 0; border-top: 1px solid var(--line); }
+.record dt { font-weight: 600; }
+.record dd { height: 1.3rem; color: var(--ink-2); }
+
+.view { padding-block: clamp(1.5rem, 3vw, 2.25rem); }
+.cols { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 1.75rem 3rem; margin-top: 1.25rem; align-items: start; }
+.desk { grid-template-rows: auto 1fr; }
+.desk .paper { grid-area: 1 / 1 / span 2; }
+.side { grid-column: 2; }
+.side h3 + * { margin-top: .5rem; }
+.side .btn { margin-top: .9rem; }
+
+/* Paper */
+.paper { padding: clamp(1rem, 2.4vw, 1.75rem); background: var(--bg); border: 1px solid var(--line-2); border-radius: 3px; box-shadow: 0 10px 24px -14px #0005; }
+.paper.loose { background: transparent; border-style: dashed; box-shadow: none; }
+.paper-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: .5rem 1rem; }
+.paper :is(label, h4) { display: block; font: 600 15px/1.4 var(--body); letter-spacing: 0; color: var(--ink-2); }
+.words { font: 500 1.25rem/1.5 var(--heading); letter-spacing: -.01em; }
+textarea { display: block; width: 100%; margin-top: .35rem; padding: .6rem .75rem; font: 500 1.15rem/1.5 var(--heading); color: inherit; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 4px; resize: vertical; field-sizing: content; min-height: 5rem; }
+.paper textarea + label { margin-top: 1.1rem; }
+.note { min-height: 1.6rem; margin-top: .6rem; font-size: 15px; color: var(--ink-2); }
+
+/* Blacked-out text: the length of the bars carries no information */
+.bars { display: block; margin-top: .9rem; }
+.bars i { display: block; height: 1rem; margin-bottom: .65rem; background: var(--ink); opacity: .82; border-radius: 1px; }
+.record .bars { margin: 0; padding-top: .25rem; }
+.record .bars i { height: .75rem; margin: 0; }
+
+.checks { list-style: none; }
+.checks li { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem 1rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.checks li:last-child { border-bottom: 1px solid var(--line); }
+.checks small { display: block; color: var(--ink-2); }
+p + .checks { margin-top: 1.25rem; }
+
+legend { padding: 0; }
+.ratings { display: flex; flex-wrap: wrap; gap: .6rem; margin: .5rem 0 1.25rem; }
+.ratings label { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .5rem 1rem .5rem .8rem; border: 1px solid var(--line-2); border-radius: 6px; cursor: pointer; }
+.ratings label:hover { border-color: var(--accent); }
+.ratings label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.ask { margin-bottom: 1.5rem; font: 500 1.35rem/1.4 var(--heading); letter-spacing: -.015em; }
+form .btn { margin-top: 1.1rem; }
+
+/* The comparison: one locked sheet, one loose one, fields on shared lines */
+.compare { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto auto auto; gap: 0 2.25rem; margin-top: 1.5rem; }
+.compare .paper { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 1.4rem; }
+.compare + .cols { margin-top: 2.25rem; }
+.compare + .cols p { margin-top: .4rem; }
+.compare h3 { font-size: 1.4rem; }
+.compare .words { margin-top: .25rem; font-size: clamp(1.2rem, 2vw, 1.4rem); }
+.stamp { flex: none; padding: .3rem .7rem; border: 2px solid currentColor; border-radius: 4px; color: var(--accent); font-size: 14px; font-weight: 700; line-height: 1.3; text-align: center; transform: rotate(-3deg); }
+.stamp span { display: block; font-weight: 500; }
+mark { padding: .05em .2em; margin-inline: -.05em; border-radius: 2px; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+mark.old { background: var(--good-soft); box-shadow: inset 0 -3px var(--good); }
+mark.new { background: var(--warn-soft); border-bottom: 3px dashed var(--warn); }
+.why { max-width: 44rem; margin-top: .6rem; color: var(--ink-2); }
+.versions { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-top: .75rem; }
+.versions label { display: flex; align-items: center; gap: .5rem; min-height: 44px; cursor: pointer; }
+
+.facts { display: flex; flex-wrap: wrap; gap: 1rem 3rem; margin: 1rem 0 1.5rem; }
+.facts dt { font-size: 15px; color: var(--ink-2); }
+.facts dd { font-weight: 600; }
+.history td:nth-child(-n+2) { white-space: nowrap; }
+.history td:last-child { width: 65%; }
+.history tr.draft td { background: var(--warn-soft); }
+
+.foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem 2rem; padding-block: .75rem; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+
+@media (max-width: 960px) { .table { grid-template-columns: minmax(0, 1fr); } .next { min-height: 0; } }
+@media (max-width: 720px) {
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .desk .paper, .side { grid-area: auto; }
+  .compare { display: block; }
+  .compare .paper { display: block; }
+  .compare .paper > * + * { margin-top: 1.2rem; }
+  .compare .paper + .paper { margin-top: 1rem; }
+  .same .words { display: none; }
+  .same h4::after { content: ': unchanged'; }
+  .stage.pad { padding-block: 1.1rem; }
+  .next { margin-top: .9rem; padding-top: .9rem; }
+  .started h2 + p { display: none; }
+  .seats { grid-template: 'manager feedback' auto 'sheet sheet' auto 'hr admin' auto / 1fr 1fr; gap: .7rem; }
+  .seat-box { min-height: 5.4rem; padding: .5rem .7rem; }
+  .seat[data-seat]::after { left: calc(50% - 2px); right: auto; top: 100%; width: 4px; height: .7rem; }
+  .seat:is([data-seat='hr'], [data-seat='admin'])::after { top: auto; bottom: 100%; }
+  .record { padding: .55rem .8rem; }
+  .record h3 { font-size: 1rem; }
+  .record dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; margin-top: .3rem; }
+}
+@media (max-width: 480px) { .history :is(th, td):is(*, :nth-child(-n+2)) { padding-inline: .3rem; white-space: normal; } .who { display: block; } }
+</style>
+</head>
+<body>
+<header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
+<main>
+<div class="lab-intro"><h1>One Promotion, Four Perspectives</h1><p>A nomination passes through four people, and each one sees a different part of it. Play all four, then try to change something after it’s been submitted.</p></div>
+<div class="panel">
+  <div class="stage pad table" id="stage">
+    <div>
+      <h2 tabindex="-1" id="top">Dana wants to promote Ines to depot manager.</h2>
+      <p class="quiet">Four people handle it. You play all of them.</p>
+      <div class="next"><p id="next" tabindex="-1"></p><button class="btn" id="go"></button></div>
+    </div>
+    <fieldset class="seats" id="seats"><legend class="sr-only">Whose seat are you in?</legend></fieldset>
+  </div>
+  <section class="view pad" id="view" aria-labelledby="view-title"></section>
+  <div class="foot pad"><span>I built this version from scratch for the site. The people, company and nomination are invented.</span><button class="linklike" id="reset">Start over</button></div>
+</div>
+</main>
+<footer class="lab-footer"><span>Fictional people and data. No live AI.</span><a href="https://nickdowler.com/projects/leader-promotion-app/">Read the story</a><a href="https://github.com/ndowler/ndowler.github.io/tree/main/one-promotion">View the demo’s code</a></footer>
+
+<script type="module">
+import { ACCESS, apply, COMMENT, diff, FIELDS, MAX, nextStep, PEOPLE, RATINGS, start, TEMPTATION, view, waiting } from './logic.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const time = (at) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const bars = (...widths) => `<span class="bars" aria-hidden="true">${widths.map((w) => `<i style="width:${w}%"></i>`).join('')}</span>`;
+const gapsIn = (checks) => checks.filter((c) => !c.ok);
+const labels = (checks) => checks.map((c) => c.label).join('; ');
+
+let state, seat, reply, picked, typing;
+
+$('seats').insertAdjacentHTML('beforeend', Object.entries(PEOPLE).map(([id, p]) => `
+  <label class="seat" data-seat="${id}" style="grid-area:${id}"><input type="radio" name="seat" value="${id}">
+  <span class="seat-box"><b>${p.role}</b><span>${p.name}</span><span class="wait"></span></span></label>`).join(''));
+document.querySelector('[data-seat=feedback]').insertAdjacentHTML('afterend', '<div class="record"><h3></h3><dl></dl></div>');
+
+const checkList = (checks) => `<ul class="checks">${checks.map((c) => `
+  <li><span>${c.label}<small>${c.detail}</small></span><span class="tag ${c.ok ? 'good' : 'warn'}">${c.ok ? 'Done' : 'Missing'}</span></li>`).join('')}</ul>`;
+const covered = (title, why) => `<div class="paper"><h3>${title}</h3><p class="small quiet">${why}</p>${bars(96, 100, 88, 42)}${bars(100, 91, 57)}</div>`;
+
+const screens = {
+  manager(v) {
+    const last = v.versions.at(-1);
+    const n = last?.n;
+    const canTempt = last && v.draft[TEMPTATION.field].includes(TEMPTATION.from);
+    const saved = !last ? 'Changes save as you go.' : v.changed ? `Saved to the draft. Version ${n} is still what you submitted.` : `This draft matches version ${n}.`;
+    return `
+    <h2 id="view-title" tabindex="-1">${last ? 'Your working draft' : 'Your nomination'}</h2>
+    <div class="cols desk">
+      ${last ? `<div class="side" data-slot="tempt" ${canTempt ? '' : 'hidden'}>
+        <h3>Second thoughts?</h3>
+        <p>“Helped lead” sounds modest. “Led” would sound stronger.</p>
+        <button class="btn" data-do="tempt">Change it to “led”</button>
+        <p class="note">Or type anything you like in the draft.</p>
+      </div>` : `<div class="side">
+        <h3>Feedback</h3>
+        <p>${v.replied ? 'Tomas replied. The answer goes to HR with the nomination, so you can’t read it here.' : v.requested ? 'Tomas has your request.' : 'Tomas Reyes worked with Ines on the evening move.'}</p>
+        ${v.requested ? '' : '<button class="btn" data-do="request">Ask Tomas for feedback</button>'}
+      </div>`}
+      <div class="paper${last ? ' loose' : ''}">
+        ${Object.entries(FIELDS).map(([field, label]) => `<label for="f-${field}">${label}</label>
+        <textarea id="f-${field}" data-field="${field}" maxlength="${MAX}">${esc(v.draft[field])}</textarea>`).join('')}
+        <p class="note" role="status" data-slot="saved">${saved}</p>
+      </div>
+      <div class="side">
+        <h3>${last ? `Version ${n} is with HR` : 'Submit to HR'}</h3>
+        ${last ? `<p>Submitted at ${time(last.at)}. <span data-slot="again">${v.changed ? `You can send this draft as version ${n + 1}. Earlier versions stay on file.` : `To send version ${n + 1}, change the draft first.`}</span></p>` : ''}
+        <div data-slot="checks">${last && !gapsIn(v.checks).length ? '' : checkList(v.checks)}</div>
+        <button class="btn${last || !v.replied ? ' outline' : ''}" data-do="submit" data-slot="submit" ${last && !v.changed ? 'hidden' : ''}>${last ? `Submit version ${n + 1}` : 'Submit nomination'}</button>
+        <p class="note" id="refused" role="status"></p>
+      </div>
+    </div>`;
+  },
+
+  feedback(v) {
+    if (!v.question) return `<h2 id="view-title" tabindex="-1">No requests</h2>
+      <div class="cols"><p>Tomas sees nothing about a nomination until Dana asks for feedback.</p></div>`;
+    const hidden = covered('Dana’s nomination', 'Not shared with Tomas.');
+    if (v.sent) return `<h2 id="view-title" tabindex="-1">Your feedback is sent</h2>
+      <div class="cols"><div><p class="words">${esc(v.sent.comment || 'No comment.')}</p><p class="note">Rated “${v.sent.rating}”. It goes to HR with the nomination. Dana can see that you replied, but not what you said.</p></div>${hidden}</div>`;
+    return `<h2 id="view-title" tabindex="-1">Dana asked for your feedback</h2>
+    <div class="cols"><form id="reply">
+      <p class="ask">“${v.question}”</p>
+      <fieldset><legend>Your rating</legend><div class="ratings">${RATINGS.map((r) => `<label><input type="radio" name="rating" required value="${r}" ${reply.rating === r ? 'checked' : ''}>${r}</label>`).join('')}</div></fieldset>
+      <label for="comment">Comment</label>
+      <textarea id="comment" name="comment" maxlength="${MAX}">${esc(reply.comment)}</textarea>
+      <button class="btn">Send feedback</button>
+      <p class="note">Only HR will read it.</p>
+    </form>${hidden}</div>`;
+  },
+
+  hr(v) {
+    const gaps = gapsIn(v.checks);
+    if (!v.versions.length) {
+      return `<h2 id="view-title" tabindex="-1">${gaps.length ? 'Not ready to review' : 'Ready, but not submitted'}</h2>
+      <div class="cols"><div><p>${gaps.length ? `Dana can’t submit until this is done: ${gaps.map((c) => `${c.label} (${c.detail.toLowerCase()})`).join('; ')}.` : 'The check passes. Dana still has to submit.'}</p>${checkList(v.checks)}</div>
+      ${covered('The nomination', 'Ruth can read it once it’s submitted.')}</div>`;
+    }
+    const version = v.versions.find((item) => item.n === picked) ?? v.versions.at(-1);
+    const runs = Object.fromEntries(Object.keys(FIELDS).map((f) => [f, diff(version.draft[f], v.draft[f])]));
+    const changed = Object.values(runs).flat().some((r) => r.kind !== 'same');
+    const words = (field, kind) => runs[field].filter((r) => r.kind === 'same' || r.kind === kind)
+      .map((r) => (r.kind === 'same' ? esc(r.text) : `<mark class="${kind}">${esc(r.text)}</mark>`)).join(' ') || '<span class="quiet">Empty</span>';
+    const fields = (kind) => Object.entries(FIELDS).map(([f, label]) => `<div class="${kind === 'new' && changed && runs[f].every((r) => r.kind === 'same') ? 'same' : ''}"><h4>${label}</h4><p class="words">${words(f, kind)}</p></div>`).join('');
+    return `<h2 id="view-title" tabindex="-1">${changed ? `The draft has changed. Version ${version.n} hasn’t.` : `Version ${version.n} matches the draft`}</h2>
+    ${changed && version === v.versions.at(-1) ? `<p class="why">Edits made after submitting stay in the draft. To get them in front of Ruth, Dana has to submit version ${version.n + 1}, and version ${version.n} stays on file.</p>` : ''}
+    ${v.versions.length > 1 ? `<fieldset class="versions"><legend class="sr-only">Submitted version to read</legend>${v.versions.map(({ n }) => `<label><input type="radio" name="version" value="${n}" ${n === version.n ? 'checked' : ''}>Version ${n}</label>`).join('')}</fieldset>` : ''}
+    <div class="compare">
+      <article class="paper"><div class="paper-head"><div><h3>${version === v.versions.at(-1) ? 'What Ruth reviews' : 'Still on file'}</h3><p class="small quiet">A copy taken when Dana submitted</p></div><p class="stamp">Version ${version.n}, locked<span>${time(version.at)}</span></p></div>${fields('old')}</article>
+      <article class="paper loose"><div class="paper-head"><div><h3>Dana’s working draft</h3><p class="small quiet">Shown so you can compare. Not under review.</p></div></div>${fields('new')}</article>
+    </div>
+    <div class="cols"><div><h3>Feedback from Tomas Reyes, sent with version ${version.n}</h3><p><strong>${version.feedback.rating}.</strong> ${esc(version.feedback.comment)}</p></div>
+    <div><h3>Readiness check</h3><p>${gaps.length ? `The draft is now missing: ${labels(gaps)}. Version ${version.n} was complete when it was submitted.` : 'Passed. Nothing is missing.'}</p></div></div>`;
+  },
+
+  admin(v) {
+    const last = v.versions.at(-1);
+    return `<h2 id="view-title" tabindex="-1">Everything you did, in order</h2>
+    <dl class="facts">
+      <div><dt>Feedback</dt><dd>${v.replied ? 'Received' : v.requested ? 'Requested' : 'Not requested'}</dd></div>
+      <div><dt>With HR</dt><dd>${last ? `Version ${last.n}` : 'Nothing yet'}</dd></div>
+      <div><dt>Working draft</dt><dd>${!last ? 'Not submitted' : v.changed ? `Differs from version ${last.n}` : `Same as version ${last.n}`}</dd></div>
+    </dl>
+    <div class="scroll-x"><table class="history"><thead><tr><th scope="col">Time</th><th scope="col">Who</th><th scope="col">What happened</th></tr></thead><tbody>
+    ${v.audit.map((e) => `<tr class="${/not touched/.test(e.text) ? 'draft' : ''}"><td>${time(e.at)}</td><td>${PEOPLE[e.by].first}<span class="who"> (${PEOPLE[e.by].role})</span></td><td>${e.text}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="note">Entries can only be added. Nobody can edit or remove one, including Sam. The nomination’s text isn’t shown here.</p>`;
+  },
+};
+
+function paintStage() {
+  const step = nextStep(state);
+  const elsewhere = step.seat && step.seat !== seat;
+  $('next').textContent = step.seat === seat ? step.here : step.away;
+  $('go').hidden = !elsewhere;
+  if (elsewhere) $('go').textContent = `Switch to ${PEOPLE[step.seat].first}`;
+  $('stage').classList.toggle('started', state.audit.length > 0);
+  for (const label of document.querySelectorAll('.seat')) {
+    label.querySelector('input').checked = label.dataset.seat === seat;
+    label.querySelector('.wait').textContent = waiting(state, label.dataset.seat);
+  }
+  document.querySelector('.record h3').textContent = `What ${PEOPLE[seat].first} gets`;
+  document.querySelector('.record dl').innerHTML = Object.entries(ACCESS[seat]).map(([part, access]) =>
+    `<div><dt>${part}</dt><dd>${access ?? `<span class="sr-only">Hidden</span>${bars(78)}`}</dd></div>`).join('');
+}
+function paint() {
+  paintStage();
+  $('view').innerHTML = screens[seat](view(state, seat));
+}
+const act = (action) => { state = apply(state, seat, { ...action, at: Date.now() }); };
+function sit(next) {
+  seat = next;
+  picked = null;
+  act({ type: 'open' });
+  paint();
+}
+
+// Saving a draft repaints around the text boxes, so typing and clicks in progress aren't interrupted.
+function save(box) {
+  clearTimeout(typing);
+  const before = state;
+  act({ type: 'edit', field: box.dataset.field, value: box.value });
+  if (state === before) return;
+  paintStage();
+  const fresh = document.createElement('template');
+  fresh.innerHTML = screens.manager(view(state, 'manager'));
+  for (const slot of $('view').querySelectorAll('[data-slot]')) {
+    const source = fresh.content.querySelector(`[data-slot=${slot.dataset.slot}]`);
+    if (slot.innerHTML !== source.innerHTML) slot.innerHTML = source.innerHTML;
+    slot.hidden = source.hidden;
+  }
+}
+
+// A click straight from a text box would save on mouse down, shift the page and miss its button. So hold focus until the click lands, then save.
+document.addEventListener('mousedown', (event) => { if (event.target.closest('.btn, .linklike, .seat')) event.preventDefault(); });
+document.addEventListener('click', (event) => { if (document.activeElement.dataset.field && event.target !== document.activeElement) document.activeElement.blur(); }, true);
+
+$('seats').addEventListener('change', ({ target }) => { target.focus(); sit(target.value); });
+$('go').addEventListener('click', () => { sit(nextStep(state).seat); $('view-title').focus(); });
+$('reset').addEventListener('click', () => { reset(); lab.top($('top')); });
+$('view').addEventListener('input', ({ target }) => {
+  if (target.dataset.field) { clearTimeout(typing); typing = setTimeout(save, 1200, target); }
+  else if (target.name in reply) reply[target.name] = target.value;
+});
+$('view').addEventListener('change', ({ target }) => {
+  if (target.dataset.field) save(target);
+  if (target.name === 'version') { picked = Number(target.value); paint(); $('view').querySelector('[name=version]:checked').focus(); }
+});
+$('view').addEventListener('submit', (event) => {
+  event.preventDefault();
+  act({ type: 'respond', ...reply });
+  paint();
+  $('next').focus();
+});
+$('view').addEventListener('click', ({ target }) => {
+  const kind = target.closest('[data-do]')?.dataset.do;
+  if (!kind) return;
+  const versions = state.versions.length;
+  if (kind === 'tempt') act({ type: 'edit', field: TEMPTATION.field, value: state.draft[TEMPTATION.field].replace(TEMPTATION.from, TEMPTATION.to) });
+  else act({ type: kind });
+  if (kind === 'submit' && state.versions.length === versions) {
+    $('refused').textContent = `Not submitted. Missing: ${labels(gapsIn(view(state, 'manager').checks))}.`;
+    return;
+  }
+  paint();
+  $('next').focus();
+});
+
+function reset() {
+  clearTimeout(typing);
+  state = start();
+  reply = { rating: '', comment: COMMENT };
+  sit('manager');
+}
+reset();
+</script>
+</body>
+</html>
