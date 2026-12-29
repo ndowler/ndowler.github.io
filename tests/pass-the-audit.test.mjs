@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { trace, score, RECORD, FIXES, PASSES } from '../pass-the-audit/logic.js';
+import { trace, RECORD, FIXES, PASSES } from '../pass-the-audit/logic.js';
 
 const [query, review, action, notice] = RECORD;
 const gaps = (...entries) => trace(entries).gaps.map((g) => g.text);
@@ -42,27 +42,23 @@ test('times compare across offsets', () => {
   assert.deepEqual(gaps(query, { ...onTime, recorded_at: '2026-12-09T00:30:00+09:00' }, action, sent), []);
 });
 
-test('scoring accepts either side of a gap and separates the rest', () => {
-  const found = trace(RECORD).gaps;
-  const s = score(new Set(['3.decided_at', '2.reliance']), found);
-  assert.deepEqual(s.found.map((g) => g.rule), ['entered-late']);
-  assert.deepEqual(s.missed.map((g) => g.rule), ['not-sent']);
-  assert.deepEqual(s.extra, ['2.reliance']);
-});
-
 test('what the page says about each correction', () => {
   assert.deepEqual(gaps(...RECORD, FIXES.notice), ['review 2 was entered in the ledger after the action']);
   assert.deepEqual(gaps(...RECORD, FIXES.review), [
-    'review 5 was entered in the ledger after the action',
+    'review 6 was entered in the ledger after the action',
     'notice 4 is required but not sent',
   ]);
   assert.deepEqual(gaps(...RECORD, FIXES.action), ['notice 4 is required but not sent']);
+  // Fixes add up. Only a new decision date clears the late check, whether or not it was written down again.
+  assert.deepEqual(gaps(...RECORD, FIXES.notice, FIXES.review), ['review 6 was entered in the ledger after the action']);
+  assert.deepEqual(gaps(...RECORD, FIXES.notice, FIXES.action), []);
+  assert.deepEqual(gaps(...RECORD, FIXES.notice, FIXES.review, FIXES.action), []);
   assert.deepEqual(trace([...RECORD, FIXES.action]).superseded, [action], 'the first date stays visible');
 });
 
 test('no fact is both a gap and explained as passing', () => {
   const counted = trace(RECORD).gaps.flatMap((g) => g.facts);
-  for (const fact of PASSES.flatMap((p) => p.facts)) {
+  for (const fact of Object.keys(PASSES)) {
     const [seq, field] = fact.split('.');
     assert.ok(field in RECORD[seq - 1], fact);
     assert.ok(!counted.includes(fact), fact);

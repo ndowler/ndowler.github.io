@@ -27,6 +27,9 @@ export const POLICY = {
   },
 };
 
+export const RATINGS = Object.keys(POLICY.matrix).reverse();
+export const rated = ({ rating }) => (rating === 'outstanding' ? rating : `${rating} expectations`);
+
 // Invented people. Listed from lowest to highest in their salary range.
 export const TEAM = [
   { name: 'Tomás Eklund', level: 'L1', rating: 'meets', salary: 74000, hired: '2023-02-14' },
@@ -46,14 +49,6 @@ export const TEAM = [
 const days = (from, to) => (Date.parse(to) - Date.parse(from)) / 864e5;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 export const usd = (n) => '$' + Math.round(n).toLocaleString('en-US');
-
-/** The policy with every guaranteed minimum set to zero. */
-export const withoutMinimums = (policy) => ({
-  ...policy,
-  matrix: Object.fromEntries(Object.entries(policy.matrix).map(([rating, row]) => [
-    rating, Object.fromEntries(Object.entries(row).map(([zone, [, target, max]]) => [zone, [0, target, max]])),
-  ])),
-});
 
 /** What policy allows one person: lo and hi in dollars, target in 1/scale dollars. */
 export function boundsFor(person, policy) {
@@ -116,41 +111,21 @@ export const budgetToCover = (amount, payroll) => Math.ceil(amount * 1000 / payr
 
 const pct = (n) => `${+n.toFixed(1)}%`;
 const longDate = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
-
-/** The shared part of every explanation. */
-export function budgetSentence({ status, fraction, minimums, budget }) {
-  if (status === 'refused') return `The team’s minimums cost ${usd(minimums)} and the budget is ${usd(budget)}, so nobody gets an award.`;
-  if (status === 'unspent') return 'The budget covers every maximum, so everyone gets their maximum.';
-  return `The budget moves everyone ${(fraction * 100).toFixed(1)}% of the way from ${status === 'toTarget' ? 'minimum to target' : 'target to maximum'}.`;
-}
+const PLACE = { low: 'below the middle', middle: 'around the middle', high: 'above the middle' };
 
 /** Why this person got this amount, as [rule, sentence] pairs in the order the rules apply. */
 export function explain(person, policy, result, i) {
   const b = result.bounds[i];
-  const { mid, max } = policy.ranges[person.level];
-  const [lo, target, hi] = b.pcts;
-  // Rounded down, so 89.99% never reads as 90% while sitting in the low zone.
-  const ofMid = Math.floor(person.salary * 1000 / mid) / 10;
-  const steps = [['Merit matrix', `Rated “${person.rating}”, paid ${ofMid}% of the ${person.level} midpoint (${b.zone} zone). ` +
-    (hi ? `Policy allows ${pct(lo)} to ${pct(hi)}, target ${pct(target)}.` : 'Policy allows no raise.')]];
-  if (!b.eligible) {
-    steps.push(['Eligibility', `Hired ${longDate(person.hired)}, after the ${longDate(policy.hireCutoff)} cutoff. No award this cycle, and this salary is not counted in the budget.`]);
-    return steps;
-  }
-  if (!hi) return steps;
-  if (b.workedDays < b.yearDays) {
-    steps.push(['Proration', `Hired ${longDate(person.hired)}, so those amounts are scaled to ${b.workedDays} of ${b.yearDays} days.`]);
-  }
-  if (b.capped) {
-    steps.push(['Range maximum', `Pay cannot pass ${usd(max)}, which leaves ${usd(b.room)} of room.` +
-      (b.lo === b.hi && lo ? ' That overrides the policy minimum.' : '')]);
-  }
-  const goal = b.target / b.scale;
-  const here = {
-    toTarget: ` Here, that is from ${usd(b.lo)} toward ${usd(goal)}.`,
-    toMaximum: ` Here, that is from ${usd(goal)} toward ${usd(b.hi)}.`,
-  }[result.status] ?? '';
-  steps.push(['Shared budget', result.status !== 'refused' && b.lo === b.hi
-    ? 'No effect. Policy leaves one possible amount.' : budgetSentence(result) + here]);
+  const [lo, , hi] = b.pcts;
+  if (!b.eligible) return [['Too new', `Hired ${longDate(person.hired)}, after the ${longDate(policy.hireCutoff)} cutoff. No raise this time.`]];
+  if (!hi) return [['Rating', `Rated “${rated(person)}”. Policy gives no raise for that.`]];
+  const steps = [['Rating and pay', `Rated “${rated(person)}” and paid ${PLACE[b.zone]} of the salary range, so policy allows ${pct(lo)} to ${pct(hi)}.`]];
+  if (b.workedDays < b.yearDays) steps.push(['Part of a year', `Hired ${longDate(person.hired)}, so the raise covers ${b.workedDays} of ${b.yearDays} days.`]);
+  if (b.capped) steps.push(['Top of the range', `Pay for this job stops at ${usd(policy.ranges[person.level].max)}. That leaves room for ${usd(b.room)}.`]);
+  const spread = `${usd(b.lo)} and ${usd(b.hi)}`;
+  steps.push(['The budget', {
+    refused: `The budget can’t cover everyone’s minimum, so nobody gets a raise. This one is owed at least ${usd(b.lo)}.`,
+    unspent: 'There’s enough for everyone to get the most that policy allows.',
+  }[result.status] ?? (b.lo === b.hi ? 'No effect. Policy leaves only one possible amount.' : `Policy allows between ${spread}. This is how far the shared budget reaches.`)]);
   return steps;
 }

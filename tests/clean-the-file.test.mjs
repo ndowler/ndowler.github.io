@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ROWS, COLUMNS, NEED, SSN_VALUE, DEFAULT_NEED, normalize, scan, cleanRows, toCsv, judge } from '../clean-the-file/logic.js';
+import { ROWS, COLUMNS, NEED, SSN_VALUE, DEFAULT_NEED, normalize, scan, cleanRows, hiresByYear, toCsv, judge } from '../clean-the-file/logic.js';
 
 const at = (...names) => new Set(names.map((n) => ROWS[0].indexOf(n)));
 const all = new Set(COLUMNS.map((c) => c.i));
@@ -35,15 +35,27 @@ test('normalize splits camelCase and separators', () => {
 });
 
 test('verdicts follow the picks', () => {
-  assert.match(judge(all).headline, /^Three restricted/);
+  const says = (...names) => judge(at(...names)).headline;
+  assert.match(judge(all).headline, /^Stopped. Five/);
+  assert.match(judge(all).next, /disguise/);
   assert.deepEqual(judge(all).personal, ['Full Name', 'Work Email']);
-  assert.match(judge(at('Department', 'Start Date', 'Legacy ID')).headline, /^Legacy ID would have leaked two/);
-  assert.match(judge(at('Annual Salary', 'Legacy ID')).headline, /^Two restricted.*disguise/);
-  assert.match(judge(at('Annual Salary')).headline, /^Annual Salary would/);
-  assert.match(judge(at('Annual Salary', 'Visa Status')).headline, /^Two restricted columns would have gone to Claude/);
-  assert.match(judge(at('Department')).headline, /can’t answer/);
-  assert.match(judge(at('Department', 'Start Date', 'Location')).headline, /^Nothing restricted got through\.$/);
-  assert.match(judge(at('Department', 'Start Date')).headline, /exactly/);
+  assert.match(says('Department', 'Start Date', 'Legacy ID'), /Legacy ID is hiding two/);
+  assert.match(says('Annual Salary', 'Legacy ID'), /Two of these/);
+  assert.match(says('Annual Salary'), /Annual Salary is private/);
+  assert.match(judge(at('Annual Salary', 'Start Date')).next, /^Black out Annual Salary, bring back Department, then send/);
+  assert.match(says('Annual Salary', 'Full Name'), /Two of these/);
+  assert.match(says('Department', 'Start Date', 'Full Name'), /Full Name is private/);
+  assert.match(says('Department'), /without Start Date\./);
+  assert.match(says(), /without Department and Start Date\./);
+  assert.ok(judge(at('Department', 'Start Date')).passes);
+  assert.ok(judge(at('Department', 'Start Date', 'Location')).passes);
+});
+
+test('the answer on the page matches the sheet', () => {
+  const { years, departments } = hiresByYear();
+  assert.deepEqual(years, ['2022', '2023', '2024', '2025']);
+  assert.deepEqual(departments[0], ['Engineering', [1, 1, 1, 0]]);
+  assert.equal(departments.flatMap(([, n]) => n).reduce((a, b) => a + b), ROWS.length - 1);
 });
 
 const repo = fileURLToPath(new URL('../../hr-pii-gate/', import.meta.url));

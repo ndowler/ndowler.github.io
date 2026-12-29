@@ -45,17 +45,6 @@ export function trace(entries) {
   return { action, queries, reviews, notices, superseded, gaps };
 }
 
-/** Compare circled facts ("2.recorded_at") with the gaps trace() found. */
-export function score(circled, gaps) {
-  const hit = (g) => g.facts.some((f) => circled.has(f));
-  const counted = new Set(gaps.flatMap((g) => g.facts));
-  return {
-    found: gaps.filter(hit),
-    missed: gaps.filter((g) => !hit(g)),
-    extra: [...circled].filter((f) => !counted.has(f)),
-  };
-}
-
 // Fictional. The ledger stamps recorded_at itself, and an entry can only cite earlier entries.
 export const RECORD = [
   {
@@ -79,25 +68,24 @@ export const RECORD = [
   },
 ];
 
-// Corrections the visitor can try, one at a time. Each is a full replacement entry, as the ledger requires.
-const correct = (seq, changes) => ({ ...RECORD[seq - 1], ...changes, seq: 5, supersedes: seq, recorded_at: '2026-12-14T09:00:00Z' });
+// Corrections the visitor can add, in any mix. Each is a full replacement entry, as the ledger requires.
+const correct = (old, seq, time, changes) => ({ ...RECORD[old - 1], ...changes, seq, supersedes: old, recorded_at: `2026-12-14T${time}:00Z` });
 export const FIXES = {
-  notice: correct(4, { sent_at: '2026-12-14T08:30:00Z' }),
-  review: correct(2, {}),
-  action: correct(3, { decided_at: '2026-12-12T16:00:00Z' }),
+  notice: correct(4, 5, '08:45', { sent_at: '2026-12-14T08:30:00Z' }),
+  review: correct(2, 6, '09:00'),
+  action: correct(3, 7, '09:45', { decided_at: '2026-12-14T09:30:00Z' }),
 };
 
-// Facts that can look wrong and pass. `near` ones only make sense to someone who circled them.
-export const PASSES = [
-  { facts: ['2.reviewed_at'], near: true, text: 'Right entry, wrong date. December 1 is before the decision, so it passes. It is also the date a person typed in. The ledger’s own stamp is at the bottom of the entry.' },
-  { facts: ['3.reviews'], near: true, text: 'The review it cites exists and covers the query. The trouble is when that review was entered.' },
-  { facts: ['1.asked_by', '3.decided_by'], text: 'The same person asked the AI and made the decision. No rule against it: the ledger wants a review on record, and a different worker signed one. You could still ask how much was settled before that review.' },
-  { facts: ['2.reliance'], text: '“Supporting” passes. The ledger objects when reliance is “primary” and no evidence is listed. Ask the company how it defines each word.' },
-  { facts: ['3.recorded_at'], text: 'The action was entered two days after it was decided. The ledger has no rule about that. Its rule is about the review, which had to be in before the decision.' },
-  { facts: ['1.output_ref'], text: 'A pointer is all the ledger keeps. Entries can’t be erased, so there is deliberately no place for the AI’s text. Ask to see the source, and check it still exists.' },
-  { facts: ['1.output_sha256'], text: 'The fingerprint is optional. Without one, nobody can show that the saved output is the one the reviewer read. Worth asking about.' },
-  { facts: ['1.version'], text: 'The ledger notes that this was preview software and stops there. Whether a preview tool belonged in a reorganization is a question for whoever approved it.' },
-  { facts: ['2.evidence'], text: 'Two items are listed, which is all the ledger can see. It has not opened them. You should.' },
-  { facts: ['3.queries'], text: 'The check covers the one query this action cites. If someone ran others and left them out, the ledger can’t know.' },
-  { facts: ['4.basis'], text: 'The ledger wants a reason on file and doesn’t judge it. Ask for the determination itself.' },
-];
+// Facts that can look wrong and pass, and why. Keyed by entry and field.
+export const PASSES = {
+  '1.asked_by': 'The manager asked the AI and also decided. The rules allow that, as long as someone else checks.',
+  '1.asked_at': 'Asked and written down the same day, as it should be.',
+  '1.recorded_at': 'Asked and written down the same day, as it should be.',
+  '2.authority': 'Someone other than the manager checked it. Good.',
+  '2.evidence': 'Two documents are listed. Nothing here breaks a rule.',
+  '2.reviewed_at': 'December 1 is before the decision, so this date is fine. Now look at when it was written down.',
+  '3.decided_by': 'The manager asked the AI and also decided. The rules allow that, as long as someone else checks.',
+  '3.recorded_at': 'Slow, but the rule is about when the check gets written down, not the decision.',
+  '4.basis': 'This says why a notice was needed. Nothing wrong here.',
+  '4.recorded_at': 'The rule is about whether the notice went out, not when this was written down.',
+};

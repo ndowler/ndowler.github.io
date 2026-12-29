@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POLICY, TEAM, plan, explain, budgetToCover, withoutMinimums } from '../merit-budget/logic.js';
+import { POLICY, TEAM, plan, explain, budgetToCover } from '../merit-budget/logic.js';
 
 // The 60 synthetic employees in merit-allocator's employees.csv: level, rating, salary, hire date.
 const COMPANY = `
@@ -113,20 +113,25 @@ test('every budget is spent in full, inside every limit', () => {
   }
 });
 
-test('without minimums the smallest budget still fits', () => {
-  const { status, awards, budget } = plan(TEAM, withoutMinimums(POLICY), 1);
-  assert.equal(status, 'toTarget');
-  assert.equal(total(awards), budget);
-});
-
 test('explanations name the rules that applied', () => {
   const result = plan(TEAM, POLICY, 3.5);
   const rules = (name) => {
     const i = TEAM.findIndex((p) => p.name === name);
     return explain(TEAM[i], POLICY, result, i).map(([rule]) => rule);
   };
-  assert.deepEqual(rules('Priya Raman'), ['Merit matrix', 'Shared budget']);
-  assert.deepEqual(rules('Caleb Arroyo'), ['Merit matrix', 'Proration', 'Shared budget']);
-  assert.deepEqual(rules('Mei-Lin Harte'), ['Merit matrix', 'Range maximum', 'Shared budget']);
-  assert.deepEqual(rules('Ines Takahashi'), ['Merit matrix', 'Eligibility']);
+  assert.deepEqual(rules('Priya Raman'), ['Rating and pay', 'The budget']);
+  assert.deepEqual(rules('Caleb Arroyo'), ['Rating and pay', 'Part of a year', 'The budget']);
+  assert.deepEqual(rules('Mei-Lin Harte'), ['Rating and pay', 'Top of the range', 'The budget']);
+  assert.deepEqual(rules('Ines Takahashi'), ['Too new']);
+});
+
+test('a better rating for Dov comes out of other people’s raises, not the budget', () => {
+  const before = plan(TEAM, POLICY, 3.5);
+  for (const rating of ['exceeds', 'outstanding']) {
+    const after = plan(TEAM.map((p) => (p.name === 'Dov Okafor' ? { ...p, rating } : p)), POLICY, 3.5);
+    const change = after.awards.map((a, i) => a - before.awards[i]);
+    assert.equal(total(change), 0);
+    assert.equal(change.filter((d) => d > 0).length, 1);
+    assert.ok(change.filter((d) => d < 0).length >= 8);
+  }
 });

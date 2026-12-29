@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { ALWAYS_HELD, HINDSIGHT, LINE_ONLY, MESSAGES, SHIPPED, cutoffAt, lineAt, position, route, score } from '../draw-the-line/logic.js';
+import { BEST_STOP, GROUPS, IN_PLAY, MESSAGES, SHIPPED, cutoffOf, results, route, score, stopFor } from '../draw-the-line/logic.js';
 
 const ids = (list) => list.map((m) => m.id).sort((a, b) => a - b);
 const kind = (k) => MESSAGES.filter((m) => m.kind === k);
@@ -26,7 +26,7 @@ test('a message exactly on the line goes to a person', () => {
 });
 
 test('5% looks best in hindsight, one point higher lets one through', () => {
-  assert.equal(HINDSIGHT, 5);
+  assert.equal(cutoffOf(BEST_STOP), 5);
   assert.equal(score(5).missed.length, 0);
   assert.equal(score(5).needless.length, 4);
   assert.equal(score(6).missed.length, 1);
@@ -43,19 +43,20 @@ test('the two costs move against each other', () => {
   assert.equal(score(0).sorted, 0);
 });
 
-test('five sensitive messages depend on the line, two routine ones never do', () => {
-  assert.deepEqual(ids(LINE_ONLY), [29, 30, 34, 35, 37]);
-  assert.deepEqual(ids(score(100).missed), ids(LINE_ONLY));
-  assert.deepEqual(ids(ALWAYS_HELD), [13, 25]);
+test('28 messages depend on the line, five of them sensitive, and the page can say so', () => {
+  assert.equal(IN_PLAY.length, 28);
+  assert.deepEqual(ids(IN_PLAY.filter((m) => m.kind === 'sensitive')), [29, 30, 34, 35, 37]);
+  assert.ok(MESSAGES.filter((m) => !IN_PLAY.includes(m)).every((m) => route(m, 100).to === 'person'));
+  assert.ok(GROUPS.every((group) => new Set(group.map((m) => m.kind)).size === 1), 'a group never mixes labels');
 });
 
-test('the scale round-trips, and the line sits left of messages at the same percent', () => {
-  for (let c = 0; c <= 100; c++) {
-    assert.equal(cutoffAt(lineAt(c)), c);
-    assert.ok(lineAt(c) < position(c));
+test('every stop agrees with the router at its cutoff', () => {
+  for (let stop = 0; stop <= GROUPS.length; stop++) {
+    const cutoff = cutoffOf(stop);
+    assert.equal(stopFor(cutoff), stop);
+    assert.equal(results(stop).person, IN_PLAY.filter((m) => route(m, cutoff).to === 'person').length);
   }
-  assert.equal(lineAt(0), 0);
-  assert.equal(position(100.5), 1);
+  assert.deepEqual(ids(results(stopFor(SHIPPED)).missed), [29, 30]);
 });
 
 const repo = new URL('../../jev-hr-router/eval/', import.meta.url);
