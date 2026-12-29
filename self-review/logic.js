@@ -6,8 +6,7 @@ export const ITEMS = [
     ['', '[[Started a Tuesday reminder for managers with invoices waiting on approval.]]'],
     ['', 'Ordered the good tape.']] },
   { id: 'setup1', source: 'weekly', date: 'Mar 8', lines: [
-    ['', '[[New hire setup now takes 5 days. It was 9 in January.]]'],
-    ['', 'Still chasing the badge printer.']] },
+    ['', '[[New hire setup now takes 5 days. It was 9 in January.]]']] },
   { id: 'setup2', source: 'chat', date: 'Apr 15', lines: [
     ['Theo', '[[Laptop, badge and logins all worked on my first morning.]] Suspicious.'],
     ['Ines', '[[Same here. Robin, whatever you changed about setup, keep it.]]']] },
@@ -35,56 +34,23 @@ export const ITEMS = [
     ['', 'Out Friday. Please don’t move the tape.']] },
 ];
 
-// One sentence per claim. `says` has a version for every combination of its items that can be kept.
-// `over` holds the versions that overclaim, each with the reason; they are used until the visitor fixes them.
+// One sentence per claim, each true to its items.
 export const CLAIMS = [
-  { id: 'setup', items: ['setup1', 'setup2'], says: {
-    'setup1+setup2': 'I cut new hire setup from 9 days to 5, and Theo and Ines both had everything working on their first morning.',
-    setup1: 'I cut new hire setup from 9 days to 5.',
-    setup2: 'I changed new hire setup, and Theo and Ines both had everything working on their first morning.' } },
-  { id: 'invoice', items: ['invoice1', 'invoice2'], says: {
-    'invoice1+invoice2': 'I started a Tuesday reminder for invoice approvals, and overdue vendor invoices fell from 41 in January to 6 in May.',
-    invoice1: 'I started a Tuesday reminder for invoice approvals.',
-    invoice2: 'Finance credits my Tuesday reminder: overdue vendor invoices fell from 41 in January to 6 in May.' } },
-  { id: 'move', items: ['move1', 'move2'], says: {
-    'move1+move2': 'I helped with the floor plan and rack labels for the warehouse move Marcus Bell ran, and it opened in August with no late orders.',
-    move1: 'I helped with the floor plan and rack labels for the warehouse move, which Marcus Bell owned.',
-    move2: 'I made rack labels for the warehouse move Marcus Bell ran, and it opened in August with no late orders.' },
-    over: {
-    'move1+move2': ['I led the warehouse move, from the floor plan to opening in August with no late orders.',
-      'The June notes say Marcus Bell owns the move and you’re helping. In August, Marcus thanks you for the labels.'],
-    move1: ['I led the warehouse move, starting with the floor plan.',
-      'The June notes say Marcus Bell owns the move and you’re helping.'],
-    move2: ['I led the warehouse move, and it opened in August with no late orders.',
-      'In that chat, Marcus Bell says it’s the first move they’ve run, and thanks you for the labels.'] } },
-  { id: 'damage', items: ['damage1', 'damage2', 'damage3'], says: {
-    'damage1+damage2+damage3': 'I traced most of our shipping damage to one corner foam, claims fell from 19 in July to 4 in October, and customer service went three weeks without a call about a crushed table leg.',
-    'damage1+damage3': 'I traced most of our shipping damage to one corner foam, and claims fell from 19 in July to 4 in October.',
-    'damage1+damage2': 'I traced most of our shipping damage to one corner foam, and customer service went three weeks without a call about a crushed table leg.',
-    'damage2+damage3': 'Damage claims fell from 19 in July to 4 in October, and customer service went three weeks without a call about a crushed table leg.',
-    damage1: 'I traced most of our shipping damage to one corner foam.',
-    damage2: 'Customer service went three weeks without a call about a crushed table leg.',
-    damage3: 'Damage claims fell from 19 in July to 4 in October.' } },
-  { id: 'kofi', items: ['kofi1', 'kofi2'], says: {
-    'kofi1+kofi2': 'I ran Thursday practice for Kofi, who passed the inventory exam in October.',
-    kofi1: 'I ran Thursday practice for Kofi before the inventory exam.',
-    kofi2: 'Kofi passed the inventory exam in October and credited our Thursdays.' } },
+  { id: 'setup', items: ['setup1', 'setup2'], text: 'I cut new hire setup from 9 days to 5, and Theo and Ines both had everything working on their first morning.' },
+  { id: 'invoice', items: ['invoice1', 'invoice2'], text: 'I started a Tuesday reminder for invoice approvals, and overdue vendor invoices fell from 41 in January to 6 in May.' },
+  { id: 'move', items: ['move1', 'move2'], text: 'I helped with the floor plan and rack labels for the warehouse move Marcus Bell ran, and it opened in August with no late orders.' },
+  { id: 'damage', items: ['damage1', 'damage2', 'damage3'], text: 'I traced most of our shipping damage to one corner foam, and damage claims fell from 19 in July to 4 in October.' },
+  { id: 'kofi', items: ['kofi1', 'kofi2'], text: 'I ran Thursday practice for Kofi, who passed the inventory exam in October.' },
 ];
+// What the draft says instead of the true version, until the visitor deals with it.
+export const OVER = {
+  id: 'move',
+  text: 'I led the warehouse move, from the floor plan to opening in August with no late orders.',
+  why: 'Marcus Bell owned the move, and you helped. In August, Marcus thanked you for the labels.',
+};
 
-// kept: Set of item ids. fix: null, 'reword' or 'cut', for the sentence that overclaims.
-// status: 'ok', 'over' (says more than its evidence), 'cut' (visitor removed it), 'empty' (no evidence kept).
-// For 'cut' and 'empty', text is what the sentence said or would have said.
-export function draft(kept, fix = null) {
-  return CLAIMS.map(({ id, items, says, over }) => {
-    const cites = items.filter((item) => kept.has(item));
-    const version = (cites.length ? cites : items).join('+');
-    const [overText, why] = (fix !== 'reword' && over?.[version]) || [];
-    const text = overText ?? says[version];
-    if (!cites.length) return { id, status: 'empty', text, cites };
-    if (over && fix === 'cut') return { id, status: 'cut', text, cites: [] };
-    return { id, status: overText ? 'over' : 'ok', text, cites, why };
-  });
-}
+/** The review as it stands. fix: null, 'reword' or 'cut', for the sentence that overclaims. */
+export const draft = (fix) => CLAIMS.map((claim) => (claim.id !== OVER.id || fix === 'reword' ? claim : { ...claim, text: OVER.text, cut: fix === 'cut' }));
 
 // Splits a rewrite into [kept start, removed, added, kept end], on whole words.
 export function diff(before, after) {

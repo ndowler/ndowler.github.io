@@ -72,34 +72,42 @@ export const cleanRows = ROWS.map((row) => row.filter((_, i) => COLUMNS[i].keep)
 // shortcut: no quoting, because no demo value holds a comma or a quote (tested); add it if that changes
 export const toCsv = (rows) => rows.map((row) => row.join(',')).join('\r\n') + '\r\n';
 
-/** What the visitor's picks (a Set of column indexes) got right and wrong. */
+/** Hires per year for each department, busiest first: [name, [count per year]]. */
+export function hiresByYear() {
+  const at = (name) => ROWS[0].indexOf(name);
+  const hires = ROWS.slice(1).map((row) => [row[at('Department')], row[at('Start Date')].slice(0, 4)]);
+  const years = [...new Set(hires.map(([, year]) => year))].sort();
+  const departments = [...new Set(hires.map(([name]) => name))]
+    .map((name) => [name, years.map((y) => hires.filter(([d, year]) => d === name && year === y).length)])
+    .sort(([, a], [, b]) => b.filter(Boolean).length - a.filter(Boolean).length);
+  return { years, departments };
+}
+
+/** What the visitor's picks (a Set of column indexes) got right and wrong, and whether the file can go. */
 export function judge(sent) {
   const names = (test) => COLUMNS.filter(test).map((c) => c.name);
-  const isSent = (c) => sent.has(c.i);
   const isExtra = (c) => c.tier === 'green' || DEFAULT_NEED.has(normalize(c.name));
-  const optional = (c) => c.tier !== 'red' && !c.needed && isSent(c);
+  const optional = (c) => c.tier !== 'red' && !c.needed && sent.has(c.i);
 
-  const leaked = names((c) => c.tier === 'red' && isSent(c));
-  const missing = names((c) => c.needed && !isSent(c));
+  const leaked = names((c) => c.tier === 'red' && sent.has(c.i));
+  const missing = names((c) => c.needed && !sent.has(c.i));
   const personal = names((c) => optional(c) && !isExtra(c));
   const extra = names((c) => optional(c) && isExtra(c));
-  const fooled = COLUMNS.some((c) => c.disguised && isSent(c));
+  const fooled = COLUMNS.some((c) => c.disguised && sent.has(c.i));
 
-  let headline = 'Nothing restricted got through.';
-  if (fooled && leaked.length === 1) headline = 'Legacy ID would have leaked two Social Security numbers.';
-  else if (fooled) headline = `${leaked.length === 2 ? 'Two' : 'Three'} restricted columns would have gone, one of them in disguise.`;
-  else if (leaked.length) headline = leaked.length === 1 ? `${leaked[0]} would have gone to Claude.` : 'Two restricted columns would have gone to Claude.';
-  else if (missing.length) headline = 'Nothing restricted got through, but Claude can’t answer the question.';
-  else if (!personal.length && !extra.length) headline = 'You sent exactly what the question needs.';
+  const secret = [...leaked, ...personal];
+  const alone = secret.length === 1;
+  const lost = missing.join(' and ');
 
-  return {
-    headline,
-    fooled,
-    leaked,
-    missing,
-    personal,
-    extra,
-    stopped: names((c) => c.tier === 'red' && !isSent(c)),
-    right: names((c) => c.needed && isSent(c)),
-  };
+  let headline = '';
+  let next = `Black out ${alone ? secret[0] : 'everything marked Private'}${lost && `, bring back ${lost}`}, then send again.${extra.length ? ' Extras are optional.' : ''}`;
+  if (alone) headline = fooled ? 'Stopped. Legacy ID is hiding two Social Security numbers.' : `Stopped. ${secret[0]} is private.`;
+  else if (secret.length) {
+    headline = `Stopped. ${['Two', 'Three', 'Four', 'Five'][secret.length - 2]} of these columns are private.`;
+    if (fooled) next = `One is in disguise: Legacy ID is hiding two Social Security numbers. ${next}`;
+  } else if (lost) {
+    headline = `Claude can’t answer without ${lost}.`;
+    next = `Tap ${lost} to bring ${missing.length > 1 ? 'them' : 'it'} back, then send again.`;
+  }
+  return { headline, next, passes: !headline, fooled, leaked, missing, personal, extra };
 }

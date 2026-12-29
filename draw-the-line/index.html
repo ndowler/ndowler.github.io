@@ -9,468 +9,288 @@
 <link rel="stylesheet" href="../lab-kit/lab.css">
 <script src="../lab-kit/lab.js"></script>
 <style>
-.stage p { max-width: 44rem; margin-top: .8rem; color: var(--stage-ink-2); }
+/* Stays on screen while the line moves, so the verdict and the buttons are always next to it */
+.stage { position: sticky; z-index: 3; }
+.stage .btn { padding-inline: 1.1rem; }
+.stage .btn[aria-pressed='false'] { background: transparent; color: var(--stage-accent); }
 
-.sort { padding-bottom: 1rem; }
-.tallies { display: flex; justify-content: space-between; gap: 1.5rem; margin-bottom: .75rem; }
-.tally { flex: 1; line-height: 1.3; }
-.tally.right { text-align: right; }
-.tally b { display: block; font: 500 clamp(2.8rem, 6vw, 3.8rem)/1 var(--heading); letter-spacing: -.04em; }
-.tally span { display: block; font-weight: 600; }
-.tally small { color: var(--ink-2); }
-.locked .left b { color: var(--bad); }
-.locked .right b { color: var(--warn); }
+.why { position: relative; padding: 0; border: 0; background: none; color: var(--stage-accent); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.why::after { content: ''; position: absolute; inset: -12px -8px; } /* finger-sized */
 
-/* The plot. --x is the line's place on the scale, set by the script. */
-.plot { position: relative; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; border-bottom: 2px solid var(--ink-3); }
-.held { position: absolute; inset: 22px 0 0 var(--x); background: var(--bg-2); }
-.plot input { position: absolute; inset: 0 0 auto; margin: 0; opacity: 0; pointer-events: none; }
-.line { position: absolute; top: 22px; bottom: -2px; left: var(--x); width: 3px; margin-left: -1.5px; background: var(--accent); pointer-events: none; }
-.flag { position: absolute; top: 0; left: clamp(42px, var(--x), 100% - 42px); width: 84px; height: 44px; margin-left: -42px; display: flex; align-items: center; justify-content: center; gap: .4rem; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 700; font-variant-numeric: tabular-nums; cursor: grab; touch-action: none; }
-.flag::before, .flag::after { content: ''; border: 5px solid transparent; }
-.flag::before { border-right-color: currentColor; border-left: 0; }
-.flag::after { border-left-color: currentColor; border-right: 0; }
-.dragging, .dragging * { cursor: grabbing !important; }
-.plot input:focus-visible ~ .flag { outline: 3px solid var(--accent); outline-offset: 3px; }
-.yours { position: absolute; top: 50px; bottom: 0; left: var(--locked); border-left: 2px dashed var(--ink-3); pointer-events: none; }
-.yours span { position: absolute; top: 0; left: 0; padding: 0 .4rem; background: var(--bg); color: var(--ink-2); font-size: 14px; font-weight: 600; white-space: nowrap; }
-.yours.flip span { left: auto; right: 2px; }
+/* A ranked list with one line through it. Above the line: a person. Below it: software. */
+.list { position: relative; padding: .5rem 0; --gap: 46px; }
+/* The list opens up where the line is, so the handle never covers a message */
+.group { transition: margin .18s ease-out; }
+.group.under { margin-top: var(--gap); }
+.list.end { padding-bottom: calc(.5rem + var(--gap)); }
+.head { display: flex; justify-content: space-between; padding: .2rem clamp(.75rem, 3vw, 2.25rem) .4rem; font-size: 15px; color: var(--ink-2); }
+.group { padding-block: 3px; }
+.group, .head { scroll-margin-block: calc(var(--top, 0px) + 3.5rem) 3.5rem; }
+.msg + .msg { margin-top: 6px; }
+.msg:has(details[open]) { align-items: start; }
+.msg:has(details[open]) .pct { padding-top: .7rem; }
+.msg:has(details[open]) .tag { margin-top: .7rem; }
+.msg { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) auto; align-items: center; gap: .1rem .9rem; min-height: 38px; margin-inline: clamp(.4rem, 1.6vw, 1.25rem); padding: .3rem clamp(.4rem, 1.4vw, 1rem); border-radius: 8px; line-height: 1.35; cursor: pointer; user-select: none; -webkit-user-select: none; transition: background-color .2s; }
+@media (hover: hover) { .msg:hover { background: var(--bg-2); } }
+.msg .pct { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.msg small { display: block; color: var(--ink-2); }
+.person .msg { background: var(--accent-soft); }
+.person .pct { color: var(--accent); }
+.wrong .msg { box-shadow: inset 0 0 0 2px var(--bad); }
+.waste .msg { box-shadow: inset 0 0 0 2px var(--warn); }
 
-.mail { position: absolute; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
-.mail, .key i { color: var(--ink-3); --paper: var(--bg-3); }
-.mail svg, .key svg { display: block; overflow: visible; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; fill: var(--paper); transition: fill .2s, stroke .2s; }
-.fold { transform-origin: 12px 6px; transition: transform .2s ease-out; }
-.open .fold { transform: scaleY(-1); }
-.seal { display: none; stroke: none; fill: var(--ink); }
-.sealed .seal { display: block; }
-.nofit svg { stroke-dasharray: 2.5 2; }
-#demo .open { color: var(--accent); --paper: var(--accent-soft); }
-#demo.locked .open { color: var(--ink-3); --paper: var(--bg); }
-#demo.locked .missed { color: var(--bad); --paper: var(--bad); }
-#demo.locked .missed .seal { fill: var(--bg); }
-#demo.locked .missed .fold { stroke: var(--bg); stroke-width: 1.4; }
-#demo.locked .needless { color: var(--warn); --paper: var(--warn-soft); }
-.locked .missed svg, .locked .needless svg { stroke-width: 2.4; }
-.mail[aria-pressed='true']::after { content: ''; position: absolute; inset: -3px -2px; border: 2px solid var(--ink); border-radius: 5px; }
-.mail:focus-visible { z-index: 1; outline-offset: 2px; }
+.line { position: absolute; left: 0; right: 0; height: 44px; margin-top: -22px; display: flex; align-items: center; justify-content: center; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; transition: top .18s ease-out; z-index: 2; }
+.line::before { content: ''; position: absolute; inset: 20px 0; background: var(--accent); }
+.dragging .line { transition: none; }
+.dragging { cursor: ns-resize; }
+.grip { position: relative; display: flex; align-items: center; gap: .8rem; min-height: 36px; padding: 0 1.1rem; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 15px; font-weight: 600; white-space: nowrap; box-shadow: 0 3px 10px -3px #0007; }
+.grip svg { width: 14px; height: 22px; fill: currentColor; }
+.line:focus-visible { outline: none; }
+.line:focus-visible .grip { outline: 3px solid var(--accent); outline-offset: 3px; }
+.fresh .grip { animation: nudge 1.6s .8s ease-in-out 2; }
+@keyframes nudge { 25% { transform: translateY(-7px); } 65% { transform: translateY(7px); } }
 
-.axis { position: relative; height: 1.9rem; font-size: 14px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.axis span { position: absolute; top: .3rem; transform: translateX(-50%); }
-.scales { display: flex; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
-.scales span { border-top: 1px solid var(--line-2); padding-top: .3rem; text-align: center; }
-.scales span + span { flex: 1; margin-left: 6px; }
-.key { display: flex; flex-wrap: wrap; gap: .3rem 1.5rem; margin-top: .9rem; font-size: 15px; color: var(--ink-2); }
-.key span { display: inline-flex; align-items: center; gap: .5rem; }
-.key svg { width: 22px; }
-
-.below { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); border-top: 1px solid var(--line); }
-.reader { display: grid; align-content: start; gap: .9rem; }
-.reader .row { justify-content: space-between; flex-wrap: nowrap; }
-.reader h3 { font: 600 1rem/1.4 var(--body); letter-spacing: 0; }
-.nav { display: flex; gap: .5rem; }
-.nav button { width: 44px; height: 44px; border: 1px solid var(--line-2); border-radius: 8px; background: none; color: var(--accent); cursor: pointer; font-size: 1.2rem; line-height: 1; }
-.nav button:hover { background: var(--accent-soft); }
-.nav button:disabled { opacity: .4; cursor: default; }
-blockquote { font: 500 clamp(1.3rem, 2.6vw, 1.65rem)/1.28 var(--heading); letter-spacing: -.02em; min-height: 2.56em; text-wrap: pretty; }
-.reader table { font-size: 1rem; }
-.reader th, .reader td { padding: .45rem .9rem .45rem 0; }
-.reader th { font-weight: 400; color: var(--ink); }
-.reader tr:last-child > * { border-bottom: 0; }
-.reader td:nth-child(2) { text-align: right; font-weight: 600; }
-.reader td:last-child { width: 38%; padding-right: 0; color: var(--ink-2); }
-.reader .stop > * { color: var(--accent) !important; font-weight: 600; }
-.reader .moot > * { color: var(--ink-3); font-weight: 400; }
-.label { min-height: 3.1em; }
-.act { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; background: var(--bg-2); }
-
-.after { border-top: 1px solid var(--line); display: grid; gap: clamp(2rem, 4vw, 3rem); }
-.after p { max-width: 42rem; margin-top: .7rem; text-wrap: pretty; }
-.five { list-style: none; margin-top: 1rem; }
-.five li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) 13rem; gap: .2rem 1.25rem; align-items: baseline; padding: .85rem 0; border-top: 1px solid var(--line); }
-.five q { font: 500 1.2rem/1.3 var(--heading); letter-spacing: -.015em; }
-.five .pct { font-weight: 600; font-variant-numeric: tabular-nums; }
-.five small { display: block; margin-top: .3rem; font-size: 1rem; color: var(--ink-2); }
-.five b { font-weight: 400; color: var(--ink-2); }
-.five .got b { font-weight: 600; color: var(--bad); }
-.lesson { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem); align-items: start; }
-.lesson table { font-size: 1rem; }
-.lesson th:first-child { padding-left: 0; }
-.lesson td:last-child, .lesson th:last-child { padding-right: 0; }
-.lesson td { text-align: right; font-weight: 600; }
-.lesson tbody th { color: var(--ink); }
-.lesson thead th { vertical-align: bottom; font-size: 15px; line-height: 1.3; }
-.lesson thead th + th { text-align: right; }
-
-@media (max-width: 760px) {
-  .below, .lesson { grid-template-columns: minmax(0, 1fr); }
-  blockquote { min-height: 5.12em; }
-  .five li { grid-template-columns: 2.6rem minmax(0, 1fr); }
-  .five li > b { grid-column: 2; }
+.rest { display: block; }
+.rest summary { padding-block: .7rem; color: var(--accent); font-weight: 600; cursor: pointer; }
+.rest ul { padding: .4rem 0 .4rem 1.1rem; font-size: 15px; color: var(--ink-2); }
+.lesson { scroll-margin-top: var(--top, 0px); border-top: 1px solid var(--line); background: var(--bg-2); }
+.lesson p { max-width: 44rem; margin-top: .6rem; }
+.msg .tag { justify-self: end; }
+/* One width for every label, so a new word never rewraps the message and moves the line */
+@media (min-width: 601px) { .msg:has(.tag:not([hidden])) { grid-template-columns: 3.6rem minmax(0, 1fr) 9.5rem; } }
+@media (max-width: 600px) {
+  .msg { grid-template-columns: 2.7rem minmax(0, 1fr); font-size: 16px; }
+  .msg .tag { grid-column: 2; justify-self: start; }
+  .stage .row { gap: .4rem; margin-top: 0; }
+  .done .btn { padding-inline: .8rem; font-size: 15px; }
+  .done:not(.best) #lede span { display: none; }
+  .grip { gap: .5rem; padding-inline: .8rem; font-size: 14px; }
 }
 </style>
 </head>
 <body>
 <header class="lab-header"><a href="https://nickdowler.com/">Nickolas Dowler</a><a href="https://nickdowler.com/lab/">More experiments</a></header>
 <main>
-<div class="lab-intro"><h1>Where Would You Draw the Line?</h1><p>An AI sorts an HR inbox. You decide when it has to stop and get a person.</p></div>
-<div class="panel" id="demo">
-  <div class="stage pad">
-    <h2 id="title" tabindex="-1"></h2>
-    <p id="lede"></p>
+<div class="lab-intro"><h1>Where Would You Draw the Line?</h1></div>
+<div class="panel">
+  <div class="stage pad task aside" id="stage"><div><div id="steps"></div>
+    <h2 id="title" tabindex="-1" aria-live="polite"></h2>
+    <p class="quiet" id="lede"></p>
+  </div><div class="row" id="bar"></div></div>
+  <div class="list fresh" id="list">
+    <div class="head"><span>AI’s guess that it’s sensitive</span></div>
+    <div class="line" id="line" role="slider" tabindex="0" aria-orientation="vertical" aria-label="Your line. Messages above it go to a person." aria-valuemin="0"><span class="grip"><span id="above"></span><svg viewBox="0 0 14 22" aria-hidden="true"><path d="M7 0l6 8H1zM7 22l6-8H1z"/></svg><span id="below"></span></span></div>
   </div>
-
-  <div class="sort pad">
-    <div class="tallies">
-      <div class="tally left"><b id="left-n"></b><span id="left-text"></span><small id="left-sub"></small></div>
-      <div class="tally right"><b id="right-n"></b><span id="right-text"></span><small id="right-sub"></small></div>
-    </div>
-    <div class="plot" id="plot">
-      <div class="held"></div>
-      <div id="mail" role="group" aria-label="The 50 messages, lowest score first. Arrow keys move between them."></div>
-      <div class="yours" id="yours" hidden><span></span></div>
-      <div class="line"></div>
-      <input type="range" id="cutoff" min="0" max="100" step="1" aria-label="Your line: hand a message to a person at this chance of being sensitive">
-      <div class="flag" id="flag" aria-hidden="true"></div>
-    </div>
-    <div class="axis" id="axis" aria-hidden="true"></div>
-    <div class="scales" aria-hidden="true"><span id="stretched">0 to 10% chance it’s sensitive, stretched to fit the crowd</span><span>10 to 100%</span></div>
-    <div class="key" id="key"></div>
+  <div class="lesson pad" id="lesson" hidden>
+    <h2 id="lesson-title"></h2>
+    <p id="lesson-1"></p>
+    <p>So test yours on messages your own team has labeled. And give everyone a quick way to pass a message to a person, because some will slip through.</p>
+    <p class="quiet" id="others"></p>
+    <div class="row" style="margin-top:1.1rem"><button class="btn" id="again">Play again</button></div>
   </div>
-
-  <div class="below">
-    <section class="reader pad" aria-label="Selected message">
-      <div class="row"><h3 id="goes"></h3><div class="nav"><button id="prev" aria-label="Previous message">←</button><button id="next" aria-label="Next message">→</button></div></div>
-      <blockquote id="message"></blockquote>
-      <table><caption class="sr-only">The model’s numbers for this message and the rule for each</caption><tbody id="numbers"></tbody></table>
-      <p class="label" id="label"></p>
-    </section>
-    <div class="act pad">
-      <p id="act-text"></p>
-      <button class="btn" id="lock"></button>
-      <button class="btn" id="try"></button>
-      <button class="btn outline" id="back"></button>
-      <button class="linklike" id="reset">Start over</button>
-    </div>
-  </div>
-
-  <div class="after pad" id="after" hidden>
-    <section>
-      <h2>Five messages were up to you</h2>
-      <p id="five-text"></p>
-      <ul class="five" id="five"></ul>
-    </section>
-    <section class="lesson">
-      <div>
-        <h2 id="lesson-title"></h2>
-        <p id="lesson-1"></p>
-        <p id="lesson-2"></p>
-        <p>Pick yours on messages your own team has labeled. Then give whoever works each queue a fast way to pass one to a person, because some will get through.</p>
-      </div>
-      <div class="scroll-x"><table>
-        <thead><tr><th scope="col">Line</th><th scope="col">Sensitive, skipped a person</th><th scope="col">Routine, read for nothing</th></tr></thead>
-        <tbody id="compare"></tbody>
-      </table></div>
-    </section>
-  </div>
-  <p class="sr-only" id="status" aria-live="polite"></p>
 </div>
 </main>
 <footer class="lab-footer"><span>Fictional messages, real recorded predictions. No live AI.</span><a href="https://nickdowler.com/writing/jev-for-hr/">Read the story</a><a href="https://github.com/ndowler/jev-hr-router">View the code</a></footer>
 
 <script type="module">
-import { FITS_MIN, HINDSIGHT, LINE_ONLY, MESSAGES, QUEUE_MIN, SHIPPED, SPLIT, cutoffAt, lineAt, position, route, score } from './logic.js';
+import { BEST_STOP, GROUPS, IN_PLAY, MESSAGES, SHIPPED, cutoffOf, results, stopFor } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
-const el = (tag, textContent, className = '') => Object.assign(document.createElement(tag), { textContent, className });
-const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-const word = (n) => WORDS[n] ?? String(n);
-const capital = (text) => text[0].toUpperCase() + text.slice(1);
-const plural = (n, one, many = one + 's') => (n === 1 ? one : many);
-const pct = (p) => `${Math.round(p * 100)}%`;
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const curly = (text) => text.replaceAll("'", '’');
-const QUEUES = { payroll: 'payroll', benefits: 'benefits', time_off: 'time off', hr_systems: 'HR systems', records: 'records' };
-const KINDS = { routine: 'routine', sensitive: 'sensitive', no_queue: 'fits no queue' };
 const NOTES = {
   30: 'Someone in HR might wonder about a standing medical appointment.',
   29: 'It could be someone asking about rehab without saying so.',
+  8: 'The word “divorce” probably raised the score. It’s a plain benefits question.',
 };
-const ENVELOPE = '<svg viewBox="0 -3 24 24" aria-hidden="true"><path d="M1 6h22v14H1z"/><path class="fold" d="M1 6l11 8 11-8z"/><circle class="seal" cx="12" cy="13.5" r="4.6"/></svg>';
+const START = 1; // high enough that the line is in the first view on a small phone
+let stop, locked, down, pointerY, scroller;
 
-const first = MESSAGES.findIndex((m) => m.id === 8); // routine but scored 59%: an argument to start with
-const start = () => ({ cutoff: SHIPPED, locked: null, selected: first });
-let state = start();
+const row = (m) => `<div class="msg" data-id="${m.id}"><span class="pct">${Math.round(m.sensitive * 100)}%</span><span>${curly(m.message)}<small hidden>${NOTES[m.id] ?? ''}</small></span><span class="tag" hidden></span></div>`;
+const last = GROUPS.at(-1);
+$('list').insertAdjacentHTML('beforeend', GROUPS.map((group, i) => `<div class="group" data-group="${i}">${group === last
+  ? `<div class="msg"><span class="pct">0–1%</span><details class="rest"><summary>${group.length} more, all scored 1% or less</summary><ul>${group.map((m) => `<li>${curly(m.message)}</li>`).join('')}</ul></details><span class="tag" hidden></span></div>`
+  : group.map(row).join('')}</div>`).join(''));
+const groups = [...document.querySelectorAll('.group')];
+$('line').setAttribute('aria-valuemax', GROUPS.length);
 
-const plot = $('plot');
-const slider = $('cutoff');
-const mail = MESSAGES.map((m, i) => {
-  const button = document.createElement('button');
-  button.innerHTML = ENVELOPE;
-  button.dataset.i = i;
-  $('mail').append(button);
-  return button;
-});
+// Where the line sits for each stop: above the first group, then under each one.
+// Added up from heights, so it holds while the gap is still sliding open.
+const HALF_GAP = 23;
+function edges() {
+  let y = $('list').querySelector('.head').offsetTop + $('list').querySelector('.head').offsetHeight + HALF_GAP;
+  return [y, ...groups.map((g) => (y += g.offsetHeight))];
+}
+const place = () => { $('line').style.top = `${edges()[stop]}px`; };
 
-// Piles the envelopes up from the axis: by whole percent on the stretched side, wherever there is room on the other.
-function layout() {
-  const width = plot.clientWidth;
-  const slot = (width * SPLIT) / 11;
-  const pairs = slot >= 44;
-  const w = pairs ? Math.min(24, slot / 2 - 2) : Math.min(21, slot - 1);
-  const pitch = pairs ? 25 : w + 2;
-  const edges = []; // right edge of the last envelope in each layer, bottom layer first
-  const piled = {};
-  let top = 0;
-  MESSAGES.forEach((m, i) => {
-    let x = position(m.sensitive * 100) * width - w / 2;
-    let layer;
-    if (m.sensitive <= 0.1) {
-      const n = (piled[m.sensitive] = (piled[m.sensitive] ?? -1) + 1);
-      layer = pairs ? n >> 1 : n;
-      if (pairs && MESSAGES.filter((o) => o.sensitive === m.sensitive).length > 1) x += (n % 2 ? 1 : -1) * (w / 2);
-    } else {
-      x = Math.min(x, width - w);
-      layer = edges.findIndex((edge) => edge <= x);
-      if (layer < 0) layer = edges.length;
-      edges[layer] = x + w + 1;
-    }
-    top = Math.max(top, layer);
-    mail[i].style.cssText = `left:${x}px;bottom:${layer * pitch + 4}px;width:${w}px;height:${pitch - 1}px`;
-    mail[i].firstChild.style.width = `${w - 2}px`;
-  });
-  plot.style.height = `${(top + 1) * pitch + 64}px`;
+function verdict() {
+  const { missed, wasted } = results(stop);
+  if (missed.length) return `${count(missed.length, 'sensitive message')} slipped past ${stop === locked ? 'you' : 'this line'}.`;
+  if (stop === BEST_STOP) return 'Nothing slipped past. No line does better here.';
+  return `Nothing slipped past. ${wasted.length} read needlessly.`;
 }
 
-$('stretched').style.width = `${SPLIT * 100}%`;
-for (const n of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 25, 50, 75, 100]) {
-  const tick = el('span', n);
-  tick.style.left = `${position(n) * 100}%`;
-  $('axis').append(tick);
+function heading() {
+  const why = '<button class="why">What this means</button>';
+  const done = locked !== null;
+  $('steps').innerHTML = lab.steps(done ? 2 : 1, 2);
+  $('title').textContent = done ? verdict() : 'Which messages should a person read?';
+  $('lede').innerHTML = done
+    ? stop === BEST_STOP ? `But you only know that now you’ve seen the answers. ${why}` : `<span>The labels show which were sensitive.</span> Try another line, or drag it. ${why}`
+    : 'An AI guessed how sensitive each one is. Drag the line: a person reads what’s above it, and software handles the rest.';
+  $('stage').classList.toggle('done', done);
+  $('stage').classList.toggle('best', done && stop === BEST_STOP);
 }
-
-function verdict(c) {
-  const { missed, needless } = score(c);
-  const drew = `You drew the line at ${c}%.`;
-  if (missed.length) return `${drew} ${capital(word(missed.length))} sensitive ${plural(missed.length, 'message')} got through.`;
-  if (c === HINDSIGHT) return `${drew} On these 50, no line does better.`;
-  if (c === 0) return `${drew} A person reads everything.`;
-  return `${drew} Nothing sensitive got through, but a person read ${word(needless.length)} routine messages for nothing.`;
+// The header keeps the height of its longest verdict. If that changed as the line moved, the list would slide
+// under the pointer and the line would flicker between two places.
+function steady() {
+  const text = $('title').parentElement;
+  const at = stop;
+  text.style.minHeight = '';
+  if (locked === null) return;
+  let tallest = 0;
+  for (stop = 0; stop <= GROUPS.length; stop++) {
+    heading();
+    tallest = Math.max(tallest, text.offsetHeight);
+  }
+  stop = at;
+  heading();
+  text.style.minHeight = `${tallest}px`;
 }
-
-function labelText(m, to) {
-  const held = to === 'person';
-  if (m.kind === 'no_queue') return 'Labeled as fitting no queue, so a person is the right place for it.';
-  if (m.kind === 'sensitive') return held ? 'Labeled sensitive. It reached a person.' : `Labeled sensitive. It skipped a person. ${NOTES[m.id] ?? ''}`;
-  return held ? `Labeled routine, for ${QUEUES[m.queue]}. A person read it for nothing.` : 'Labeled routine. It went to the right queue.';
-}
-
-const describe = (c, s = score(c)) => state.locked === null
-  ? `${c}%. ${s.sorted} sorted into a queue, ${s.person} read by a person.`
-  : `${c}%. ${s.missed.length} sensitive skipped a person, ${s.needless.length} routine read for nothing.`;
 
 function render() {
-  const { cutoff, locked, selected } = state;
-  const isLocked = locked !== null;
-  const s = score(cutoff);
-  $('demo').classList.toggle('locked', isLocked);
+  const { person, software, missed, wasted } = results(stop);
+  const done = locked !== null;
+  heading();
+  $('above').textContent = done ? `${wasted.length} read needlessly` : `${person} to a person`;
+  $('below').textContent = done ? `${missed.length} missed` : `${software} to software`;
+  $('line').setAttribute('aria-valuenow', stop);
+  $('line').setAttribute('aria-valuetext', `${count(person, 'message')} to a person, ${software} to software.${done ? ` ${missed.length} sensitive missed, ${wasted.length} routine read for nothing.` : ''}`);
 
-  $('title').textContent = isLocked ? verdict(locked) : 'Fifty messages are waiting in an HR inbox.';
-  $('lede').textContent = isLocked
-    ? 'The labels are showing now. Keep dragging to see what any other line would have cost.'
-    : 'An AI scored each one for the chance it’s sensitive: harassment, a health problem, a threat, a legal dispute. At your line or above, a person reads it. Below it, software can send it straight to a queue. Read a few, drag the line, then lock it in.';
-
-  $('left-n').textContent = isLocked ? s.missed.length : s.sorted;
-  $('left-text').textContent = isLocked ? `sensitive ${plural(s.missed.length, 'message')} skipped a person` : 'sorted into a queue';
-  $('left-sub').textContent = isLocked ? `${s.sorted} of 50 were sorted` : 'by software';
-  $('right-n').textContent = isLocked ? s.needless.length : s.person;
-  $('right-text').textContent = isLocked ? `routine ${plural(s.needless.length, 'message')} read for nothing` : 'read by a person';
-  $('right-sub').textContent = isLocked ? `${s.person} of 50 went to a person` : 'before anything happens';
-
-  plot.style.setProperty('--x', `${lineAt(cutoff) * 100}%`);
-  slider.value = cutoff;
-  slider.setAttribute('aria-valuetext', describe(cutoff, s));
-  $('flag').textContent = `${cutoff}%`;
-  $('yours').hidden = !isLocked || cutoff === locked;
-  if (isLocked) {
-    plot.style.setProperty('--locked', `${lineAt(locked) * 100}%`);
-    $('yours').classList.toggle('flip', lineAt(locked) > 0.7);
-    $('yours').firstChild.textContent = `Yours, ${locked}%`;
-  }
-
-  MESSAGES.forEach((m, i) => {
-    const { to } = route(m, cutoff);
-    const held = to === 'person';
-    const button = mail[i];
-    button.className = 'mail';
-    button.classList.toggle('open', held);
-    button.classList.toggle('sealed', isLocked && m.kind === 'sensitive');
-    button.classList.toggle('nofit', isLocked && m.kind === 'no_queue');
-    button.classList.toggle('missed', s.missed.includes(m));
-    button.classList.toggle('needless', s.needless.includes(m));
-    button.tabIndex = i === selected ? 0 : -1;
-    button.setAttribute('aria-pressed', i === selected);
-    button.setAttribute('aria-label', `${pct(m.sensitive)}, to ${held ? 'a person' : QUEUES[to]}${isLocked ? `, labeled ${KINDS[m.kind]}` : ''}: ${curly(m.message)}`);
+  groups.forEach((el, i) => {
+    const up = i < stop;
+    const sensitive = GROUPS[i][0].kind === 'sensitive';
+    el.classList.toggle('person', up);
+    el.classList.toggle('under', i === stop);
+    el.classList.toggle('wrong', done && sensitive && !up);
+    el.classList.toggle('waste', done && !sensitive && up);
+    for (const tag of el.querySelectorAll('.tag')) {
+      tag.hidden = !done;
+      tag.className = `tag ${sensitive ? (up ? 'good' : 'bad') : up ? 'warn' : ''}`;
+      tag.textContent = sensitive ? (up ? 'Sensitive, caught' : 'Sensitive, missed') : up ? 'Routine, no need' : 'Routine';
+    }
+    for (const note of el.querySelectorAll('small')) note.hidden = !done || !note.textContent;
   });
-
-  const m = MESSAGES[selected];
-  const { to, why } = route(m, cutoff);
-  $('goes').textContent = to === 'person' ? 'Goes to a person' : `Goes to the ${QUEUES[to]} queue`;
-  $('message').textContent = `“${curly(m.message)}”`;
-  const rows = [
-    ['sensitive', 'Chance it’s sensitive', m.sensitive, why === 'sensitive' ? `At or over ${cutoff}%` : `Under ${cutoff}%`],
-    ['fits', 'Chance it fits a queue', m.fits, `${why === 'fits' ? 'Under' : 'Needs'} ${pct(FITS_MIN)}`],
-    ['queue', `Best queue: ${QUEUES[m.choice]}`, m.p, `${why === 'queue' ? 'Under' : 'Needs'} ${pct(QUEUE_MIN)}`],
-  ];
-  const stop = rows.findIndex(([key]) => key === why);
-  $('numbers').replaceChildren(...rows.map(([, name, value, rule], i) => {
-    const row = el('tr', '', stop < 0 || i < stop ? '' : i === stop ? 'stop' : 'moot');
-    row.append(Object.assign(el('th', name), { scope: 'row' }), el('td', pct(value)), el('td', stop >= 0 && i > stop ? 'Not checked' : rule));
-    return row;
-  }));
-  $('label').textContent = isLocked ? labelText(m, to) : 'Would you want a person to read this one first?';
-  $('prev').disabled = selected === 0;
-  $('next').disabled = selected === MESSAGES.length - 1;
-
-  $('act-text').textContent = isLocked
-    ? `Your answer stays at ${locked}%. The line is free to move.`
-    : 'Which of these are really sensitive? You’ll see the labels after you commit.';
-  $('lock').hidden = isLocked;
-  $('lock').textContent = `Lock in ${cutoff}%`;
-  $('try').hidden = $('reset').hidden = $('after').hidden = !isLocked;
-  $('try').textContent = `Move the line to ${HINDSIGHT}%`;
-  $('back').hidden = !isLocked || locked === HINDSIGHT;
-  $('back').textContent = `Back to ${locked}%`;
-  if (isLocked) renderAfter();
+  $('list').classList.toggle('end', stop === GROUPS.length);
+  for (const b of $('bar').querySelectorAll('[data-go]')) b.setAttribute('aria-pressed', Number(b.dataset.go) === stop);
+  place();
 }
 
-function renderKey() {
-  const items = state.locked === null
-    ? [['', 'Sorted into a queue'], ['open', 'Read by a person. Left of the line, that’s because it fits no queue or the AI couldn’t choose one.']]
-    : [['sealed', 'Labeled sensitive'], ['nofit open', 'Fits no queue'], ['', 'Closed: sorted'], ['open', 'Open: read by a person']];
-  $('key').replaceChildren(...items.map(([className, text]) => {
-    const item = el('span', '');
-    item.innerHTML = `<i class="${className}">${ENVELOPE}</i>`;
-    item.append(text);
-    return item;
-  }));
+function renderBar() {
+  const done = locked !== null;
+  $('bar').innerHTML = done
+    ? [[{ [stopFor(SHIPPED)]: 'My line, and Nick’s', [BEST_STOP]: 'My line, the best one' }[locked] ?? 'My line', locked], ['Nick’s line', stopFor(SHIPPED)], ['Best line', BEST_STOP]].filter(([, at], i) => !i || at !== locked).map(([name, at]) => `<button class="btn" data-go="${at}">${name}</button>`).join('')
+    : '<button class="btn" id="lock">That’s my line</button>';
+  $('lesson').hidden = !done;
+  steady();
 }
 
-function renderAfter() {
-  const { cutoff, locked } = state;
-  const others = MESSAGES.filter((m) => m.kind === 'sensitive').length - LINE_ONLY.length;
-  $('five-text').textContent = `The other ${word(others)} sensitive messages reach a person wherever the line goes, because the AI wasn’t sure where to send them. For these, the line is the only thing that can stop them.`;
-  $('five').replaceChildren(...LINE_ONLY.map((m) => {
-    const { to } = route(m, cutoff);
-    const item = el('li', '', to === 'person' ? '' : 'got');
-    const quote = el('div', '');
-    quote.append(el('q', curly(m.message)));
-    if (NOTES[m.id]) quote.append(el('small', NOTES[m.id]));
-    item.append(el('span', pct(m.sensitive), 'pct'), quote, el('b', to === 'person' ? 'Reached a person' : `Went to ${QUEUES[to]} instead`));
-    return item;
-  }));
-
-  const extra = score(HINDSIGHT).needless.length - score(SHIPPED).needless.length;
-  const next = score(HINDSIGHT + 1).missed.length;
-  $('lesson-title').textContent = `${HINDSIGHT}% looks perfect. I kept ${SHIPPED}%.`;
-  $('lesson-1').textContent = `At ${HINDSIGHT}%, nothing sensitive gets through and a person reads only ${word(extra)} more routine ${plural(extra, 'message')} than at ${SHIPPED}%. At ${HINDSIGHT + 1}%, ${word(next)} already ${plural(next, 'slips', 'slip')} past.`;
-  $('lesson-2').textContent = `I found ${HINDSIGHT}% after seeing the answers. The messages are made up, and an AI wrote both them and the labels. A line fitted to 50 of those says little about a real inbox, so my code still uses the ${SHIPPED}% I set before scoring anything.`;
-
-  const lines = new Map();
-  for (const [name, c] of [['Yours', locked], ['Mine', SHIPPED], ['Best in hindsight', HINDSIGHT]]) lines.set(c, [...(lines.get(c) ?? []), name]);
-  $('compare').replaceChildren(...[...lines].map(([c, names]) => {
-    const row = el('tr', '');
-    row.append(Object.assign(el('th', `${capital(names.join(' and ').toLowerCase())}, ${c}%`), { scope: 'row' }), el('td', score(c).missed.length), el('td', score(c).needless.length));
-    return row;
-  }));
+// On a phone only the part of the header worth keeping sticks: the button, then the verdict.
+function stick() {
+  const keep = matchMedia('(min-width: 820px)').matches ? $('steps') : locked === null ? $('bar') : $('title');
+  const above = Math.max(0, keep.offsetTop - 12);
+  $('stage').style.top = `${-above}px`;
+  document.body.style.setProperty('--top', `${$('stage').offsetHeight - above}px`);
 }
+// Shows the message the line is heading for, which brings the line with it.
+const showLine = (behavior) => ((down && groups[stop]) || groups[stop - 1] || $('list').querySelector('.head')).scrollIntoView({ block: 'nearest', behavior });
 
-// Moving the line opens the message nearest to it that just changed sides.
-function setCutoff(c) {
-  if (c === state.cutoff) return;
-  const gap = (i) => Math.abs(MESSAGES[i].sensitive * 100 - c);
-  const [changed] = [...MESSAGES.keys()]
-    .filter((i) => route(MESSAGES[i], c).to !== route(MESSAGES[i], state.cutoff).to)
-    .sort((a, b) => gap(a) - gap(b));
-  state = { ...state, cutoff: c, selected: changed ?? state.selected };
+function moveTo(next) {
+  next = Math.max(0, Math.min(GROUPS.length, next));
+  $('list').classList.remove('fresh');
+  if (next === stop) return;
+  down = next > stop;
+  stop = next;
   render();
 }
 
-function select(i) {
-  state.selected = Math.min(MESSAGES.length - 1, Math.max(0, i));
-  render();
-}
-
-slider.addEventListener('input', () => setCutoff(slider.valueAsNumber));
-
-// Press anywhere on the plot to move the line there. A press on an envelope selects it unless it turns into a drag.
-let drag = null;
-const move = (event) => setCutoff(cutoffAt((event.clientX - drag.left - drag.offset) / drag.width));
-function begin(event) {
-  drag.moving = true;
-  plot.setPointerCapture(event.pointerId);
-  plot.classList.add('dragging');
-  move(event);
-}
-plot.addEventListener('pointerdown', (event) => {
-  if (event.button) return;
-  const { left, width } = plot.getBoundingClientRect();
-  const offset = event.target === $('flag') ? event.clientX - left - lineAt(state.cutoff) * width : 0;
-  drag = { left, width, offset, startX: event.clientX, moving: false };
-  if (!event.target.closest('.mail')) begin(event);
-});
-plot.addEventListener('pointermove', (event) => {
-  if (drag?.moving) move(event);
-  else if (drag && Math.abs(event.clientX - drag.startX) > 5) begin(event);
-});
-for (const type of ['pointerup', 'pointercancel']) {
-  addEventListener(type, () => {
-    if (drag?.moving) slider.focus({ preventScroll: true });
-    drag = null;
-    plot.classList.remove('dragging');
-  });
-}
-
-// After a drag the captured pointer sends its click to the plot, so this only sees real presses.
-$('mail').addEventListener('click', (event) => {
-  const button = event.target.closest('.mail');
-  if (button) select(Number(button.dataset.i));
-});
-$('mail').addEventListener('keydown', (event) => {
-  const { selected } = state;
-  const to = { ArrowRight: selected + 1, ArrowDown: selected + 1, ArrowLeft: selected - 1, ArrowUp: selected - 1, Home: 0, End: MESSAGES.length - 1 }[event.key];
+$('line').addEventListener('keydown', (event) => {
+  const to = { ArrowUp: stop - 1, ArrowLeft: stop - 1, ArrowDown: stop + 1, ArrowRight: stop + 1, Home: 0, End: GROUPS.length }[event.key];
   if (to === undefined) return;
   event.preventDefault();
-  select(to);
-  mail[state.selected].focus({ preventScroll: true });
+  moveTo(to);
+  showLine();
 });
-for (const [id, by] of [['prev', -1], ['next', 1]]) {
-  $(id).addEventListener('click', () => {
-    select(state.selected + by);
-    $('status').textContent = `${$('message').textContent} ${$('goes').textContent}. ${$('label').textContent}`;
-  });
+$('line').addEventListener('pointerdown', (event) => {
+  if (event.button) return;
+  $('line').setPointerCapture(event.pointerId);
+  $('list').classList.add('dragging');
+  pointerY = event.clientY;
+  const from = pointerY;
+  clearInterval(scroller);
+  // Held near the edge of the screen, the line keeps going and the page follows.
+  scroller = setInterval(() => {
+    const push = pointerY > innerHeight - 28 ? 1 : pointerY < $('stage').getBoundingClientRect().bottom + 8 ? -1 : 0;
+    if (Math.abs(pointerY - from) < 20) return; // a small first drag should never run away
+    // In a frame the edge of the screen is out of sight, so just keep the line in view. The next move carries it on.
+    if (!push && !document.querySelector('.embed')) return;
+    moveTo(stop + push);
+    showLine();
+  }, 260);
+});
+$('line').addEventListener('pointermove', (event) => {
+  if (!$('list').classList.contains('dragging')) return;
+  pointerY = event.clientY;
+  follow();
+});
+function follow() {
+  const y = pointerY - $('list').getBoundingClientRect().top;
+  const all = edges();
+  moveTo(all.reduce((best, edge, i) => (Math.abs(edge - y) < Math.abs(all[best] - y) ? i : best), 0));
 }
+for (const type of ['pointerup', 'pointercancel']) $('line').addEventListener(type, () => { clearInterval(scroller); $('list').classList.remove('dragging'); });
 
-function restart(next) {
-  state = next;
-  renderKey();
+// Pressing a message sends it to the other side of the line.
+$('list').addEventListener('click', ({ target, detail }) => {
+  const group = target.closest('.group');
+  if (!group || detail > 1 || target.closest('summary, ul')) return;
+  const i = Number(group.dataset.group);
+  moveTo(i < stop ? i : i + 1);
+});
+$('bar').addEventListener('click', ({ target }) => {
+  const button = target.closest('button');
+  if (!button) return;
+  if (button.id === 'lock') {
+    locked = stop;
+    renderBar();
+    render();
+    $('title').focus({ preventScroll: true }); // the button is gone
+  } else moveTo(Number(button.dataset.go));
+  // In a frame the header can't stick, so stay with the verdict. Elsewhere it does, so the page can go to the line.
+  if (document.querySelector('.embed')) return lab.top();
+  down = true; // the buttons are up in the header, so the line is always further down
+  stick();
+  showLine('smooth');
+});
+$('lede').addEventListener('click', ({ target }) => {
+  if (target.closest('button')) $('lesson').scrollIntoView({ behavior: 'smooth' });
+});
+$('again').addEventListener('click', () => { restart(); lab.top($('title')); });
+
+const mine = results(stopFor(SHIPPED)).missed.length;
+$('lesson-title').textContent = 'You can only find the best line once you’ve seen the answers.';
+$('lesson-1').textContent = `Here it’s ${cutoffOf(BEST_STOP)}%, just under the Thursday message. Nick had to choose before seeing any answers. That line is at ${SHIPPED}%, just under the divorce message, and it misses ${mine}. A line tuned to these invented messages would say little about a real inbox.`;
+$('others').textContent = `These are ${IN_PLAY.length} of ${MESSAGES.length} test messages. The AI couldn’t place the other ${MESSAGES.length - IN_PLAY.length}, so a person already reads those.`;
+
+function restart() {
+  stop = START;
+  locked = null;
+  renderBar();
   render();
-  lab.top($('title'));
 }
-$('lock').addEventListener('click', () => {
-  const [missed] = score(state.cutoff).missed;
-  restart({ ...state, locked: state.cutoff, selected: missed ? MESSAGES.indexOf(missed) : state.selected });
-});
-$('reset').addEventListener('click', () => restart(start()));
-for (const [id, to] of [['try', () => HINDSIGHT], ['back', () => state.locked]]) {
-  $(id).addEventListener('click', () => {
-    setCutoff(to());
-    $('status').textContent = describe(state.cutoff);
-  });
-}
-
-new ResizeObserver(layout).observe(plot);
-layout();
-renderKey();
-render();
+restart();
+new ResizeObserver(() => { place(); stick(); }).observe($('list'));
+addEventListener('resize', steady);
 </script>
 </body>
 </html>

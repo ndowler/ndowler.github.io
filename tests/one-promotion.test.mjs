@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { apply, diff, latest, missing, nextStep, PEOPLE, RATINGS, start, TEMPTATION, view, waiting } from '../one-promotion/logic.js';
+import { apply, diff, latest, missing, PEOPLE, RATINGS, start, TEMPTATION, view } from '../one-promotion/logic.js';
 
 const run = (steps, state = start()) => steps.reduce((s, [by, action]) => apply(s, by, action), state);
 const toSubmitted = [
@@ -26,7 +26,7 @@ test('later edits leave the submitted version alone, and it cannot be written to
   const edited = run([tempt(submitted)], submitted);
   assert.notEqual(edited.draft.work, submitted.draft.work);
   assert.equal(JSON.stringify(edited.versions), before);
-  assert.match(edited.audit.at(-1).text, /Version 1 was not touched/);
+  assert.match(edited.audit.at(-1).text, /The locked copy stayed the same/);
   assert.throws(() => { latest(edited).draft.work = 'x'; }, TypeError);
   assert.throws(() => { latest(edited).feedback.rating = 'x'; }, TypeError);
 });
@@ -62,11 +62,13 @@ test('each view leaves out what that role should not see', () => {
   const replied = run(toSubmitted.slice(0, 2));
   const done = run(toSubmitted);
   const has = (state, seat, text) => JSON.stringify(view(state, seat)).includes(text);
-  assert.equal(view(start(), 'feedback').question, null);
+  assert.equal(view(start(), 'feedback').asked, false);
   assert.ok(!has(asked, 'feedback', 'helped lead'));
   assert.ok(!has(done, 'manager', 'Private words'));
   assert.ok(!has(replied, 'hr', 'helped lead') && !has(replied, 'hr', 'Private words'));
   assert.ok(has(done, 'hr', 'helped lead') && has(done, 'hr', 'Private words'));
+  const edited = run([tempt(done)], done);
+  assert.ok(has(edited, 'hr', 'helped lead') && !JSON.stringify(view(edited, 'hr')).includes('Ines led'), 'HR never gets the unsent draft');
   assert.ok(!has(done, 'admin', 'helped lead') && !has(done, 'admin', 'Private words'));
 });
 
@@ -88,22 +90,4 @@ test('diff marks only the changed words', () => {
   ]);
   assert.deepEqual(diff('', 'new'), [{ kind: 'new', text: 'new' }]);
   assert.deepEqual(diff('same', 'same'), [{ kind: 'same', text: 'same' }]);
-});
-
-test('following the next step reaches the end through every seat', () => {
-  let state = start();
-  const seats = [];
-  const actions = {
-    manager: () => (!state.requested ? { type: 'request' } : view(state, 'manager').changed || !latest(state) ? { type: 'submit' } : tempt(state)[1]),
-    feedback: () => ({ type: 'respond', rating: RATINGS[0], comment: '' }),
-    hr: () => ({ type: 'open' }),
-    admin: () => ({ type: 'open' }),
-  };
-  for (let step = nextStep(state); step.seat; step = nextStep(state)) {
-    seats.push(step.seat);
-    state = apply(state, step.seat, actions[step.seat]());
-    assert.ok(seats.length < 12);
-  }
-  assert.deepEqual(seats, ['manager', 'feedback', 'manager', 'manager', 'hr', 'admin', 'manager', 'hr']);
-  assert.equal(waiting(state, 'hr'), '');
 });

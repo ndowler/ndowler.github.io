@@ -2,14 +2,13 @@
 
 export const PEOPLE = {
   manager: { role: 'Manager', name: 'Dana Whitlock', first: 'Dana' },
-  feedback: { role: 'Feedback provider', name: 'Tomas Reyes', first: 'Tomas' },
+  feedback: { role: 'Colleague', name: 'Tomas Reyes', first: 'Tomas' },
   hr: { role: 'HR partner', name: 'Ruth Adeyemi', first: 'Ruth' },
-  admin: { role: 'Administrator', name: 'Sam Kerr', first: 'Sam' },
+  admin: { role: 'Admin', name: 'Sam Kerr', first: 'Sam' },
 };
 export const FIELDS = { work: 'What changed this year', level: 'Why the next level fits' };
-export const QUESTION = 'You worked with Ines on the move to evening sorting. How ready is Ines to run the depot?';
 export const RATINGS = ['Ready now', 'Ready with support', 'Not yet'];
-export const COMMENT = 'We led the evening move together. Ines wrote the crew schedule and trained both shifts.';
+export const COMMENT = 'We led the evening move together. Ines wrote the crew schedule, and I ran both shifts.';
 export const TEMPTATION = { field: 'work', from: 'helped lead', to: 'led' };
 export const MAX = 400;
 
@@ -20,12 +19,12 @@ const CAN = {
   admin: ['open'],
 };
 
-// What each seat gets of each part of the record. null means hidden.
+// What each person gets of each part of the record. null means hidden.
 export const ACCESS = {
-  manager: { Nomination: 'Can edit', Feedback: 'Sees it arrive', Submission: 'Can submit', History: null },
-  feedback: { Nomination: null, Feedback: 'Writes their own', Submission: null, History: null },
-  hr: { Nomination: 'Once submitted', Feedback: 'Once submitted', Submission: 'Can review', History: null },
-  admin: { Nomination: null, Feedback: 'Status only', Submission: 'Status only', History: 'Can read' },
+  manager: { Nomination: 'Writes it', Feedback: 'Knows it arrived', History: null },
+  feedback: { Nomination: null, Feedback: 'Writes it', History: null },
+  hr: { Nomination: 'Reads the locked copy', Feedback: 'Reads it', History: null },
+  admin: { Nomination: null, Feedback: 'Knows it was sent', History: 'Reads every step' },
 };
 
 const freeze = (value) => {
@@ -75,11 +74,10 @@ export function apply(state, by, action) {
     case 'edit': {
       const value = clean(action.value);
       if (!Object.hasOwn(FIELDS, action.field) || value === state.draft[action.field]) return state;
-      const untouched = current ? ` Version ${current.n} was not touched.` : '';
-      return log(`Edited the draft, “${FIELDS[action.field]}”.${untouched}`, { draft: { ...state.draft, [action.field]: value } });
+      return log(current ? 'Changed the draft after submitting. The locked copy stayed the same.' : 'Changed the draft.', { draft: { ...state.draft, [action.field]: value } });
     }
     case 'request':
-      return state.requested ? state : log(`Asked ${PEOPLE.feedback.name} for feedback.`, { requested: true });
+      return state.requested ? state : log(`Asked ${PEOPLE.feedback.first} for feedback.`, { requested: true });
     case 'respond':
       if (!state.requested || state.feedback || !RATINGS.includes(action.rating)) return state;
       return log('Sent feedback.', { feedback: { rating: action.rating, comment: clean(action.comment) } });
@@ -89,10 +87,10 @@ export function apply(state, by, action) {
       if (current && !draftChanged(state)) return state;
       const n = state.versions.length + 1;
       const version = structuredClone({ n, at: action.at ?? 0, draft: state.draft, feedback: state.feedback });
-      return log(`Submitted version ${n}.${current ? ` Version ${current.n} was kept.` : ''}`, { versions: [...state.versions, version] });
+      return log(current ? `Submitted again. Locked copy ${n} was saved, and the earlier ones were kept.` : 'Submitted to HR. A locked copy was saved.', { versions: [...state.versions, version] });
     }
     case 'open':
-      if (by === 'hr') return hrBehind(state) ? log(`Opened version ${current.n}.`) : state;
+      if (by === 'hr') return hrBehind(state) ? log('Opened the locked copy.') : state;
       return state.audit.at(-1)?.by === 'admin' ? state : log('Opened the history.');
   }
 }
@@ -104,37 +102,12 @@ export function view(state, seat) {
     case 'manager':
       return { draft: state.draft, requested: state.requested, replied: Boolean(state.feedback), versions, changed: draftChanged(state), checks: readiness(state) };
     case 'feedback':
-      return { question: state.requested ? QUESTION : null, sent: state.feedback };
+      return { asked: state.requested, sent: state.feedback };
     case 'hr':
-      return { checks: readiness(state), versions: state.versions, draft: latest(state) ? state.draft : null };
+      return { checks: readiness(state), versions: state.versions };
     case 'admin':
       return { versions, changed: draftChanged(state), requested: state.requested, replied: Boolean(state.feedback), audit: state.audit };
   }
-}
-
-export function waiting(state, seat) {
-  const version = latest(state);
-  if (seat === 'manager' && state.feedback && !version) return 'Feedback is in';
-  if (seat === 'feedback' && state.requested && !state.feedback) return 'Request waiting';
-  if (seat === 'hr' && version && lastIndex(state, (e) => e.by === 'hr') < lastIndex(state, (e) => e.type === 'submit')) return `Version ${version.n} waiting`;
-  return '';
-}
-
-// The suggested next move: whose seat it belongs to, and what to say from there or from elsewhere.
-export function nextStep(state) {
-  const version = latest(state);
-  if (!state.requested) return { seat: 'manager', here: 'Start by asking a colleague, Tomas, for feedback.', away: 'Dana still has to ask for feedback.' };
-  if (!state.feedback) return { seat: 'feedback', here: 'Pick a rating and send it.', away: 'Tomas has a request waiting.' };
-  if (!version) {
-    return missing(state).length
-      ? { seat: 'manager', here: 'Fill in the empty field.', away: 'Dana left a field empty.' }
-      : { seat: 'manager', here: 'Everything needed is in. Submit it to HR.', away: 'The feedback is in, so Dana can submit.' };
-  }
-  if (state.versions.length === 1 && !draftChanged(state)) return { seat: 'manager', here: 'Version 1 is with HR. Now change the draft.', away: 'Go back to Dana and change the draft.' };
-  if (hrBehind(state)) return { seat: 'hr', here: '', away: version.n === 1 ? 'You changed the draft. See what Ruth is reviewing.' : `See what Ruth has now that version ${version.n} is in.` };
-  if (lastIndex(state, (e) => e.by === 'admin') < state.audit.findIndex((e) => e.type === 'submit')) return { seat: 'admin', here: '', away: 'Sam has a record of everything you just did.' };
-  if (state.versions.length === 1) return { seat: 'manager', here: 'Submit the new wording as version 2.', away: 'Dana can submit the new wording as version 2.' };
-  return { seat: null, here: '', away: 'That’s the whole workflow. Look around, or start over.' };
 }
 
 // Word-level diff: runs of { kind: 'same' | 'old' | 'new', text }.

@@ -78,22 +78,27 @@ export function score(cutoff) {
   };
 }
 
-// Sensitive messages that the other two rules would let through, so only the line can hold them.
-export const LINE_ONLY = MESSAGES.filter((m) => m.kind === 'sensitive' && m.fits >= FITS_MIN && m.p >= QUEUE_MIN);
-// Routine messages that the other two rules hold wherever the line goes.
-export const ALWAYS_HELD = MESSAGES.filter((m) => m.kind === 'routine' && (m.fits < FITS_MIN || m.p < QUEUE_MIN));
-// The line that looks best once the labels are known: nothing missed, fewest routine messages held.
-export const HINDSIGHT = Array.from({ length: 101 }, (_, c) => c)
-  .filter((c) => score(c).missed.length === 0)
-  .reduce((a, b) => (score(b).needless.length <= score(a).needless.length ? b : a));
+// The other two rules send the rest to a person wherever the line goes, so only these depend on it. Riskiest first.
+export const IN_PLAY = MESSAGES.filter((m) => m.fits >= FITS_MIN && m.p >= QUEUE_MIN).sort((a, b) => b.sensitive - a.sensitive);
 
-// Horizontal scale, 0 to 1. The first 11 whole percents share SPLIT of the width; the rest share what is left.
-// Each percent owns a slot, so the line at n% sits on the left edge of slot n: messages at exactly n% are over it.
-export const SPLIT = 0.55;
-export const position = (pct) =>
-  pct <= 10.5 ? ((pct + 0.5) / 11) * SPLIT : SPLIT + ((pct - 10.5) / 90) * (1 - SPLIT);
-export const lineAt = (cutoff) => position(cutoff - 0.5);
-export function cutoffAt(x) {
-  const edge = x <= SPLIT ? (x / SPLIT) * 11 : 11 + ((x - SPLIT) / (1 - SPLIT)) * 90;
-  return Math.min(100, Math.max(0, Math.round(edge)));
+// Messages with the same score can't be split by a line, so they move together. Everything at 0 or 1% is one group.
+export const GROUPS = IN_PLAY.reduce((groups, m) => {
+  const last = groups.at(-1)?.[0];
+  if (last && (last.sensitive === m.sensitive || last.sensitive <= 0.01)) groups.at(-1).push(m);
+  else groups.push([m]);
+  return groups;
+}, []);
+
+// A stop is how many groups sit above the line. This is the highest cutoff, in percent, that puts it there.
+export const cutoffOf = (stop) => (stop === 0 ? 100 : stop === GROUPS.length ? 0 : Math.round(GROUPS[stop - 1][0].sensitive * 100));
+export const stopFor = (cutoff) => GROUPS.filter(([m]) => m.sensitive >= cutoff / 100).length;
+
+/** What a stop costs, counting only the messages in play. */
+export function results(stop) {
+  const { missed, needless } = score(cutoffOf(stop));
+  const person = GROUPS.slice(0, stop).flat().length;
+  return { person, software: IN_PLAY.length - person, missed, wasted: needless.filter((m) => IN_PLAY.includes(m)) };
 }
+
+// The best line once the labels are known: nothing missed, fewest routine messages held.
+export const BEST_STOP = GROUPS.findIndex((_, stop) => results(stop).missed.length === 0);
